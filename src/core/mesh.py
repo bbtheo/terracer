@@ -36,7 +36,13 @@ def collect_obj_paths(root: pathlib.Path, lod: str) -> list[pathlib.Path]:
 
 
 def load_mesh_from_objs(obj_paths: Iterable[pathlib.Path]) -> trimesh.Trimesh:
-    meshes: list[trimesh.Trimesh] = []
+    """One mesh in city coordinates from many OBJ tiles, geometry only.
+
+    Textures are skipped: with them a city's worth of tiles takes 15 GB to load.
+    """
+    vertices: list[np.ndarray] = []
+    faces: list[np.ndarray] = []
+    offset = 0
     for obj_path in obj_paths:
         mesh_root = _find_metadata_root(obj_path.parent)
         if mesh_root is None:
@@ -44,13 +50,14 @@ def load_mesh_from_objs(obj_paths: Iterable[pathlib.Path]) -> trimesh.Trimesh:
         origin = _read_origin(mesh_root / "metadata.xml")
 
         # force='mesh' flattens OBJ files that load as multi-object scenes.
-        mesh = trimesh.load(obj_path, force="mesh", process=False)
+        mesh = trimesh.load(obj_path, force="mesh", process=False, skip_materials=True)
         if mesh.is_empty:
             continue
-        mesh.apply_translation(origin)
-        meshes.append(mesh)
+        vertices.append(np.asarray(mesh.vertices, dtype=float) + origin)
+        faces.append(np.asarray(mesh.faces) + offset)
+        offset += len(mesh.vertices)
 
-    if not meshes:
+    if not vertices:
         raise ValueError("No mesh geometry loaded from OBJ files.")
 
-    return trimesh.util.concatenate(meshes)
+    return trimesh.Trimesh(np.concatenate(vertices), np.concatenate(faces), process=False)

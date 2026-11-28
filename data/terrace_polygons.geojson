@@ -2,7 +2,51 @@
   "type": "FeatureCollection",
   "features": [
     {
-      "id": "0",
+      "type": "Feature",
+      "properties": {
+        "terrace_id": "all_star_sports_bar_grill",
+        "bar_name": "All Star Sports Bar & Grill",
+        "permit_name": "All Star Sports Bar & Grill",
+        "permit_id": "VP2200337",
+        "permit_count": 1,
+        "distance_m": 9.4,
+        "similarity": 1.0,
+        "permit_kind": "Talviterassi",
+        "fetched": "2026-11-28",
+        "rental_ends": "2027-03-31"
+      },
+      "geometry": {
+        "type": "MultiPolygon",
+        "coordinates": [
+          [
+            [
+              [
+                24.9638917,
+                60.18833726
+              ],
+              [
+                24.96396841,
+                60.18832494
+              ],
+              [
+                24.96402229,
+                60.18841358
+              ],
+              [
+                24.96394568,
+                60.18842478
+              ],
+              [
+                24.9638917,
+                60.18833726
+              ]
+            ]
+          ]
+        ]
+      },
+      "id": "0"
+    },
+    {
       "type": "Feature",
       "properties": {
         "terrace_id": "bar_loosister",
@@ -11,7 +55,10 @@
         "permit_id": "VP2200077",
         "permit_count": 1,
         "distance_m": 2.2,
-        "similarity": 1.0
+        "similarity": 1.0,
+        "permit_kind": "Kesäterassi",
+        "fetched": "2026-06-18",
+        "rental_ends": null
       },
       "geometry": {
         "type": "MultiPolygon",
@@ -41,10 +88,267 @@
             ]
           ]
         ]
-      }
+      },
+      "id": "1"
     },
     {
-      "id": "1",
+      "type": "Feature",
+      "properties": {
+        "terrace_id": "base_bar",
+        "bar_name": "Base Bar",
+        "permit_name": "Base",
+        "permit_id": "VP2200354",
+        "permit_count": 1,
+        "distance_m": 2.6,
+        "similarity": 1.0,
+        "permit_kind": "Kesäterassi",
+        "fetched": "2026-11-28",
+        "rental_ends": "2027-10-31"
+      },
+      "geometry": {
+        "type": "MultiPolygon",
+        "coordinates": [
+          [
+            [
+              [
+                24.939457,
+                60.16790703
+              ],
+              [
+                24.939481,
+                60.16788803
+              ],
+              [
+                24.939507,
+                60.16787203
+              ],
+              [
+                24.93954,
+                60.16788303
+              ],
+              [
+                24.939574,
+                60.16789503
+              ],
+              [
+                24.939523,
+                60.16793103
+              ],
+              [
+                24.939457,
+                60.16790703
+              ]
+            ]
+          ]
+        ]
+      },
+      "id": "2"
+    },
+    {
+      "type": "Feature",
+      "properties": {
+        "terrace_id": "belge_bar_bistro",
+        "bar_name": "Belge Bar & Bistro",
+        "permit_name": "Ravintola Belge",
+        "permit_id": "VP2600118",
+        "permit_count": 1,
+        "distance_m": 3.9,
+        "similarity": 1.0,
+        "permit_kind": "Talviterassi",
+        "fetched": "2026-11-28",
+        "rental_ends": "2027-03-31"
+      },
+      "geometry": {
+        "type": "MultiPolygon",
+        "coordinates": [
+          [
+            [
+              [
+                24.94269,
+                60.16908803
+              ],
+              [
+                24.942777,
+                60.16909003
+              ],
+              [
+                24.942762,
+                60.16923303
+              ],
+              [
+                24.942676,
+                60.16923103
+              ],
+              [
+                24.94269,
+                60.16908803
+              ]
+            ]
+          ]
+        ]
+      },
+      "id": "3"
+    },
+    {
+      "type": "Feature",
+      "properties": {
+        "terrace_id": "bierhaus_munchen",
+        "bar_name": "Bierhaus München",
+        "permit_name": "Bierhaus München",
+        "permit_id": "VP2600574",
+        "permit_count": 1,
+        "distance_m": 8.6,
+        "similarity": 1.0,
+        "permit_kind": "Talviterassi",
+        "fetched": "2026-11-28",
+        "rental_ends": "2027-03-31"
+      },
+      "geometry": {
+        "type": "MultiPolygon",
+        "coordinates": [
+          [
+            [
+              [
+                24.939289,
+                60.17298003
+              ],
+              [
+                24.939286,
+                60.17300603
+              ],
+              [
+                24.939171,
+                60.17300303
+              ],
+              [
+                24.939174,
+                60.17297703
+              ],
+              [
+                24.939289,
+                60.17298003
+              ]
+            ]
+          ]
+        ]
+      },
+      "id": "4"
+    },
+    {
+      "type": "Feature",
+      "properties": {
+        "terrace_id": "cafe_strindberg",
+        "bar_name": "Café Strindberg",
+        "permit_name": "Strindberg",
+        "permit_id": "VP2200158",
+        "permit_count": 1,
+        "distance_m": 2.2,
+        "similarity": 1.0,
+        "permit_kind": "Talviterassi",
+        "fetched": "2026-11-28",
+        "rental_ends": "2027-03-31"
+      },
+      "geometry": {
+        "type": "MultiPolygon",
+        "coordinates": [
+          [
+            [
+              [
+                24.946357,
+                60.16783903
+              ],
+              [
+                24.946356,
+                60.16785103
+              ],
+              [
+                24.946106,
+                60.16784403
+              ],
+              [
+                24.946107,
+                60.16783203
+              ],
+              [
+                24.946357,
+                60.16783903
+              ]
+            ]
+          ]
+        ]
+      },
+      "id": "5"
+    },
+    {
+      "type": "Feature",
+      "properties": {
+        "terrace_id": "deliberi",
+        "bar_name": "Deliberi",
+        "permit_name": "Deliberi Keskuskatu",
+        "permit_id": "VP2200701-2",
+        "permit_count": 2,
+        "distance_m": 32.2,
+        "similarity": 1.0,
+        "permit_kind": "Talviterassi",
+        "fetched": "2026-11-28",
+        "rental_ends": "2027-03-31"
+      },
+      "geometry": {
+        "type": "MultiPolygon",
+        "coordinates": [
+          [
+            [
+              [
+                24.943047,
+                60.16936003
+              ],
+              [
+                24.942935,
+                60.16935703
+              ],
+              [
+                24.942923,
+                60.16946803
+              ],
+              [
+                24.943035,
+                60.16947103
+              ],
+              [
+                24.943047,
+                60.16936003
+              ]
+            ]
+          ],
+          [
+            [
+              [
+                24.942912,
+                60.16956003
+              ],
+              [
+                24.943024,
+                60.16956303
+              ],
+              [
+                24.943031,
+                60.16949503
+              ],
+              [
+                24.942918,
+                60.16949203
+              ],
+              [
+                24.942912,
+                60.16956003
+              ]
+            ]
+          ]
+        ]
+      },
+      "id": "6"
+    },
+    {
       "type": "Feature",
       "properties": {
         "terrace_id": "femma_iv",
@@ -53,7 +357,10 @@
         "permit_id": "VP2200225",
         "permit_count": 1,
         "distance_m": 9.5,
-        "similarity": 1.0
+        "similarity": 1.0,
+        "permit_kind": "Kesäterassi",
+        "fetched": "2026-06-18",
+        "rental_ends": null
       },
       "geometry": {
         "type": "MultiPolygon",
@@ -83,10 +390,116 @@
             ]
           ]
         ]
-      }
+      },
+      "id": "7"
     },
     {
-      "id": "2",
+      "type": "Feature",
+      "properties": {
+        "terrace_id": "harbour_tap_taste",
+        "bar_name": "Harbour Tap & Taste",
+        "permit_name": "Harbour Tap & Taste",
+        "permit_id": "VP2500080",
+        "permit_count": 1,
+        "distance_m": 20.1,
+        "similarity": 1.0,
+        "permit_kind": "Talviterassi",
+        "fetched": "2026-11-28",
+        "rental_ends": "2027-03-31"
+      },
+      "geometry": {
+        "type": "MultiPolygon",
+        "coordinates": [
+          [
+            [
+              [
+                24.982605,
+                60.18387603
+              ],
+              [
+                24.982613,
+                60.18385803
+              ],
+              [
+                24.982782,
+                60.18387703
+              ],
+              [
+                24.982774,
+                60.18389503
+              ],
+              [
+                24.982605,
+                60.18387603
+              ]
+            ]
+          ]
+        ]
+      },
+      "id": "8"
+    },
+    {
+      "type": "Feature",
+      "properties": {
+        "terrace_id": "harju_8",
+        "bar_name": "Harju 8",
+        "permit_name": "Harju8",
+        "permit_id": "VP2200180",
+        "permit_count": 1,
+        "distance_m": 2.7,
+        "similarity": 0.91,
+        "permit_kind": "Talviterassi",
+        "fetched": "2026-11-28",
+        "rental_ends": "2027-03-31"
+      },
+      "geometry": {
+        "type": "MultiPolygon",
+        "coordinates": [
+          [
+            [
+              [
+                24.957868,
+                60.18681603
+              ],
+              [
+                24.957986,
+                60.18682603
+              ],
+              [
+                24.957978,
+                60.18684503
+              ],
+              [
+                24.957869,
+                60.18683703
+              ],
+              [
+                24.957695,
+                60.18689903
+              ],
+              [
+                24.957661,
+                60.18687903
+              ],
+              [
+                24.957734,
+                60.18685303
+              ],
+              [
+                24.957742,
+                60.18685903
+              ],
+              [
+                24.957868,
+                60.18681603
+              ]
+            ]
+          ]
+        ]
+      },
+      "id": "9"
+    },
+    {
       "type": "Feature",
       "properties": {
         "terrace_id": "helsing_bar",
@@ -95,7 +508,10 @@
         "permit_id": "VP2200261",
         "permit_count": 1,
         "distance_m": 1.9,
-        "similarity": 1.0
+        "similarity": 1.0,
+        "permit_kind": "Kesäterassi",
+        "fetched": "2026-06-18",
+        "rental_ends": null
       },
       "geometry": {
         "type": "MultiPolygon",
@@ -125,10 +541,10 @@
             ]
           ]
         ]
-      }
+      },
+      "id": "10"
     },
     {
-      "id": "3",
       "type": "Feature",
       "properties": {
         "terrace_id": "hendricks_pub_kallio",
@@ -137,7 +553,10 @@
         "permit_id": "VP2400158",
         "permit_count": 1,
         "distance_m": 2.8,
-        "similarity": 0.67
+        "similarity": 0.67,
+        "permit_kind": "Kesäterassi",
+        "fetched": "2026-06-18",
+        "rental_ends": null
       },
       "geometry": {
         "type": "MultiPolygon",
@@ -167,10 +586,55 @@
             ]
           ]
         ]
-      }
+      },
+      "id": "11"
     },
     {
-      "id": "4",
+      "type": "Feature",
+      "properties": {
+        "terrace_id": "henrys_pub",
+        "bar_name": "Henry’s Pub",
+        "permit_name": "Henry's Pub Helsinki",
+        "permit_id": "VP2200662",
+        "permit_count": 1,
+        "distance_m": 4.8,
+        "similarity": 0.92,
+        "permit_kind": "Talviterassi",
+        "fetched": "2026-11-28",
+        "rental_ends": "2027-03-31"
+      },
+      "geometry": {
+        "type": "MultiPolygon",
+        "coordinates": [
+          [
+            [
+              [
+                24.945384,
+                60.17115403
+              ],
+              [
+                24.945419,
+                60.17115503
+              ],
+              [
+                24.945409,
+                60.17124303
+              ],
+              [
+                24.945374,
+                60.17124203
+              ],
+              [
+                24.945384,
+                60.17115403
+              ]
+            ]
+          ]
+        ]
+      },
+      "id": "12"
+    },
+    {
       "type": "Feature",
       "properties": {
         "terrace_id": "hogohuone",
@@ -179,7 +643,10 @@
         "permit_id": "VP2200075-2",
         "permit_count": 1,
         "distance_m": 3.3,
-        "similarity": 0.95
+        "similarity": 0.95,
+        "permit_kind": "Kesäterassi",
+        "fetched": "2026-06-18",
+        "rental_ends": null
       },
       "geometry": {
         "type": "MultiPolygon",
@@ -209,10 +676,280 @@
             ]
           ]
         ]
-      }
+      },
+      "id": "13"
     },
     {
-      "id": "5",
+      "type": "Feature",
+      "properties": {
+        "terrace_id": "iguana_keskuskatu",
+        "bar_name": "Iguana Keskuskatu",
+        "permit_name": "Ravintola Iguana",
+        "permit_id": "VP2200282",
+        "permit_count": 1,
+        "distance_m": 3.6,
+        "similarity": 1.0,
+        "permit_kind": "Talviterassi",
+        "fetched": "2026-11-28",
+        "rental_ends": "2027-03-31"
+      },
+      "geometry": {
+        "type": "MultiPolygon",
+        "coordinates": [
+          [
+            [
+              [
+                24.942671,
+                60.16926103
+              ],
+              [
+                24.942758,
+                60.16926303
+              ],
+              [
+                24.942749,
+                60.16935503
+              ],
+              [
+                24.942662,
+                60.16935303
+              ],
+              [
+                24.942671,
+                60.16926103
+              ]
+            ]
+          ]
+        ]
+      },
+      "id": "14"
+    },
+    {
+      "type": "Feature",
+      "properties": {
+        "terrace_id": "il_siciliano",
+        "bar_name": "Il Siciliano",
+        "permit_name": "Ristorante il Siciliano",
+        "permit_id": "VP2300077",
+        "permit_count": 1,
+        "distance_m": 4.0,
+        "similarity": 1.0,
+        "permit_kind": "Talviterassi",
+        "fetched": "2026-11-28",
+        "rental_ends": "2027-03-31"
+      },
+      "geometry": {
+        "type": "MultiPolygon",
+        "coordinates": [
+          [
+            [
+              [
+                24.950069,
+                60.16793703
+              ],
+              [
+                24.950071,
+                60.16791603
+              ],
+              [
+                24.950232,
+                60.16792003
+              ],
+              [
+                24.95023,
+                60.16794103
+              ],
+              [
+                24.950069,
+                60.16793703
+              ]
+            ]
+          ]
+        ]
+      },
+      "id": "15"
+    },
+    {
+      "type": "Feature",
+      "properties": {
+        "terrace_id": "john_scotts",
+        "bar_name": "John Scott’s",
+        "permit_name": "John Scotts Arkadia",
+        "permit_id": "VP2300014",
+        "permit_count": 1,
+        "distance_m": 2.9,
+        "similarity": 1.0,
+        "permit_kind": "Talviterassi",
+        "fetched": "2026-11-28",
+        "rental_ends": "2027-03-31"
+      },
+      "geometry": {
+        "type": "MultiPolygon",
+        "coordinates": [
+          [
+            [
+              [
+                24.934899,
+                60.17060203
+              ],
+              [
+                24.935079,
+                60.17067003
+              ],
+              [
+                24.93511,
+                60.17064803
+              ],
+              [
+                24.934929,
+                60.17058003
+              ],
+              [
+                24.934899,
+                60.17060203
+              ]
+            ]
+          ]
+        ]
+      },
+      "id": "16"
+    },
+    {
+      "type": "Feature",
+      "properties": {
+        "terrace_id": "kamp_brasserie_bar",
+        "bar_name": "Kämp Brasserie & Bar",
+        "permit_name": "Kämp",
+        "permit_id": "VP2200239",
+        "permit_count": 1,
+        "distance_m": 13.0,
+        "similarity": 1.0,
+        "permit_kind": "Talviterassi",
+        "fetched": "2026-11-28",
+        "rental_ends": "2027-03-31"
+      },
+      "geometry": {
+        "type": "MultiPolygon",
+        "coordinates": [
+          [
+            [
+              [
+                24.947109,
+                60.16784803
+              ],
+              [
+                24.947108,
+                60.16786903
+              ],
+              [
+                24.947012,
+                60.16786703
+              ],
+              [
+                24.947013,
+                60.16784603
+              ],
+              [
+                24.947109,
+                60.16784803
+              ]
+            ]
+          ]
+        ]
+      },
+      "id": "17"
+    },
+    {
+      "type": "Feature",
+      "properties": {
+        "terrace_id": "karl_fazer_cafe",
+        "bar_name": "Karl Fazer Café",
+        "permit_name": "Fazer Café Kluuvikatu 3",
+        "permit_id": "VP2200248",
+        "permit_count": 1,
+        "distance_m": 4.7,
+        "similarity": 1.0,
+        "permit_kind": "Talviterassi",
+        "fetched": "2026-11-28",
+        "rental_ends": "2027-03-31"
+      },
+      "geometry": {
+        "type": "MultiPolygon",
+        "coordinates": [
+          [
+            [
+              [
+                24.947587,
+                60.16840503
+              ],
+              [
+                24.947613,
+                60.16840603
+              ],
+              [
+                24.947592,
+                60.16859003
+              ],
+              [
+                24.947566,
+                60.16858903
+              ],
+              [
+                24.947587,
+                60.16840503
+              ]
+            ]
+          ]
+        ]
+      },
+      "id": "18"
+    },
+    {
+      "type": "Feature",
+      "properties": {
+        "terrace_id": "konstan_molja",
+        "bar_name": "Konstan Möljä",
+        "permit_name": "Konstan Möljä",
+        "permit_id": "VP2600515",
+        "permit_count": 1,
+        "distance_m": 3.3,
+        "similarity": 1.0,
+        "permit_kind": "Talviterassi",
+        "fetched": "2026-11-28",
+        "rental_ends": "2027-03-31"
+      },
+      "geometry": {
+        "type": "MultiPolygon",
+        "coordinates": [
+          [
+            [
+              [
+                24.926863,
+                60.16392203
+              ],
+              [
+                24.926879,
+                60.16392703
+              ],
+              [
+                24.926781,
+                60.16399803
+              ],
+              [
+                24.926765,
+                60.16399303
+              ],
+              [
+                24.926863,
+                60.16392203
+              ]
+            ]
+          ]
+        ]
+      },
+      "id": "19"
+    },
+    {
       "type": "Feature",
       "properties": {
         "terrace_id": "las_vegas",
@@ -221,7 +958,10 @@
         "permit_id": "VP2200189",
         "permit_count": 1,
         "distance_m": 2.4,
-        "similarity": 1.0
+        "similarity": 1.0,
+        "permit_kind": "Kesäterassi",
+        "fetched": "2026-06-18",
+        "rental_ends": null
       },
       "geometry": {
         "type": "MultiPolygon",
@@ -251,10 +991,10 @@
             ]
           ]
         ]
-      }
+      },
+      "id": "20"
     },
     {
-      "id": "6",
       "type": "Feature",
       "properties": {
         "terrace_id": "majava_baari",
@@ -263,7 +1003,10 @@
         "permit_id": "VP2200100-2",
         "permit_count": 1,
         "distance_m": 5.4,
-        "similarity": 1.0
+        "similarity": 1.0,
+        "permit_kind": "Kesäterassi",
+        "fetched": "2026-06-18",
+        "rental_ends": null
       },
       "geometry": {
         "type": "MultiPolygon",
@@ -293,10 +1036,100 @@
             ]
           ]
         ]
-      }
+      },
+      "id": "21"
     },
     {
-      "id": "7",
+      "type": "Feature",
+      "properties": {
+        "terrace_id": "malja",
+        "bar_name": "Malja",
+        "permit_name": "Malja Helsinki",
+        "permit_id": "VP2400331",
+        "permit_count": 1,
+        "distance_m": 3.3,
+        "similarity": 1.0,
+        "permit_kind": "Talviterassi",
+        "fetched": "2026-11-28",
+        "rental_ends": "2027-03-31"
+      },
+      "geometry": {
+        "type": "MultiPolygon",
+        "coordinates": [
+          [
+            [
+              [
+                24.929108,
+                60.16052103
+              ],
+              [
+                24.929142,
+                60.16051703
+              ],
+              [
+                24.929271,
+                60.16079003
+              ],
+              [
+                24.929237,
+                60.16079403
+              ],
+              [
+                24.929108,
+                60.16052103
+              ]
+            ]
+          ]
+        ]
+      },
+      "id": "22"
+    },
+    {
+      "type": "Feature",
+      "properties": {
+        "terrace_id": "manala",
+        "bar_name": "Manala",
+        "permit_name": "Manala",
+        "permit_id": "VP2200209",
+        "permit_count": 1,
+        "distance_m": 5.0,
+        "similarity": 1.0,
+        "permit_kind": "Talviterassi",
+        "fetched": "2026-11-28",
+        "rental_ends": "2027-03-31"
+      },
+      "geometry": {
+        "type": "MultiPolygon",
+        "coordinates": [
+          [
+            [
+              [
+                24.931084,
+                60.17405303
+              ],
+              [
+                24.931115,
+                60.17404203
+              ],
+              [
+                24.931325,
+                60.17418603
+              ],
+              [
+                24.931294,
+                60.17419703
+              ],
+              [
+                24.931084,
+                60.17405303
+              ]
+            ]
+          ]
+        ]
+      },
+      "id": "23"
+    },
+    {
       "type": "Feature",
       "properties": {
         "terrace_id": "mascot_bar_live_stage",
@@ -305,7 +1138,10 @@
         "permit_id": "VP2200071-3",
         "permit_count": 1,
         "distance_m": 3.8,
-        "similarity": 1.0
+        "similarity": 1.0,
+        "permit_kind": "Kesäterassi",
+        "fetched": "2026-06-18",
+        "rental_ends": null
       },
       "geometry": {
         "type": "MultiPolygon",
@@ -335,10 +1171,259 @@
             ]
           ]
         ]
-      }
+      },
+      "id": "24"
     },
     {
-      "id": "8",
+      "type": "Feature",
+      "properties": {
+        "terrace_id": "olivia_kluuvi",
+        "bar_name": "Olivia Kluuvi",
+        "permit_name": "Olivia Kluuvi",
+        "permit_id": "VP2200082",
+        "permit_count": 1,
+        "distance_m": 7.1,
+        "similarity": 1.0,
+        "permit_kind": "Talviterassi",
+        "fetched": "2026-11-28",
+        "rental_ends": "2027-03-31"
+      },
+      "geometry": {
+        "type": "MultiPolygon",
+        "coordinates": [
+          [
+            [
+              [
+                24.947474,
+                60.16913303
+              ],
+              [
+                24.947531,
+                60.16913503
+              ],
+              [
+                24.94751,
+                60.16930103
+              ],
+              [
+                24.947453,
+                60.16929903
+              ],
+              [
+                24.947474,
+                60.16913303
+              ]
+            ]
+          ]
+        ]
+      },
+      "id": "25"
+    },
+    {
+      "type": "Feature",
+      "properties": {
+        "terrace_id": "oluthuone_haavi",
+        "bar_name": "Oluthuone Haavi",
+        "permit_name": "Oluthuone Haavi",
+        "permit_id": "VP2200730",
+        "permit_count": 2,
+        "distance_m": 4.0,
+        "similarity": 1.0,
+        "permit_kind": "Talviterassi",
+        "fetched": "2026-11-28",
+        "rental_ends": "2027-03-31"
+      },
+      "geometry": {
+        "type": "MultiPolygon",
+        "coordinates": [
+          [
+            [
+              [
+                24.979824,
+                60.18636803
+              ],
+              [
+                24.979921,
+                60.18631903
+              ],
+              [
+                24.979799,
+                60.18625903
+              ],
+              [
+                24.979702,
+                60.18630803
+              ],
+              [
+                24.979824,
+                60.18636803
+              ]
+            ]
+          ],
+          [
+            [
+              [
+                24.979759,
+                60.18639603
+              ],
+              [
+                24.979777,
+                60.18638703
+              ],
+              [
+                24.97965,
+                60.18632603
+              ],
+              [
+                24.979632,
+                60.18633503
+              ],
+              [
+                24.979759,
+                60.18639603
+              ]
+            ]
+          ]
+        ]
+      },
+      "id": "26"
+    },
+    {
+      "type": "Feature",
+      "properties": {
+        "terrace_id": "on_the_rocks",
+        "bar_name": "On The Rocks",
+        "permit_name": "On The Rocks",
+        "permit_id": "VP2200756",
+        "permit_count": 1,
+        "distance_m": 4.6,
+        "similarity": 1.0,
+        "permit_kind": "Talviterassi",
+        "fetched": "2026-11-28",
+        "rental_ends": "2027-03-31"
+      },
+      "geometry": {
+        "type": "MultiPolygon",
+        "coordinates": [
+          [
+            [
+              [
+                24.945391,
+                60.17109303
+              ],
+              [
+                24.945425,
+                60.17109303
+              ],
+              [
+                24.94542,
+                60.17115103
+              ],
+              [
+                24.945386,
+                60.17115103
+              ],
+              [
+                24.945391,
+                60.17109303
+              ]
+            ]
+          ]
+        ]
+      },
+      "id": "27"
+    },
+    {
+      "type": "Feature",
+      "properties": {
+        "terrace_id": "ravintola_kosmos",
+        "bar_name": "Ravintola Kosmos",
+        "permit_name": "Ravintola Kosmos",
+        "permit_id": "VP2200376",
+        "permit_count": 1,
+        "distance_m": 2.0,
+        "similarity": 1.0,
+        "permit_kind": "Talviterassi",
+        "fetched": "2026-11-28",
+        "rental_ends": "2027-03-31"
+      },
+      "geometry": {
+        "type": "MultiPolygon",
+        "coordinates": [
+          [
+            [
+              [
+                24.93964215,
+                60.16797234
+              ],
+              [
+                24.93969815,
+                60.16793427
+              ],
+              [
+                24.93987456,
+                60.16799628
+              ],
+              [
+                24.93982225,
+                60.1680344
+              ],
+              [
+                24.93964215,
+                60.16797234
+              ]
+            ]
+          ]
+        ]
+      },
+      "id": "28"
+    },
+    {
+      "type": "Feature",
+      "properties": {
+        "terrace_id": "roberts_coffee_netcup",
+        "bar_name": "Robert's Coffee Netcup",
+        "permit_name": "Robert's Coffee Stockmann Netcup",
+        "permit_id": "VP2200165",
+        "permit_count": 1,
+        "distance_m": 1.9,
+        "similarity": 0.81,
+        "permit_kind": "Talviterassi",
+        "fetched": "2026-11-28",
+        "rental_ends": "2027-03-31"
+      },
+      "geometry": {
+        "type": "MultiPolygon",
+        "coordinates": [
+          [
+            [
+              [
+                24.941492,
+                60.16866103
+              ],
+              [
+                24.941522,
+                60.16864003
+              ],
+              [
+                24.941627,
+                60.16867703
+              ],
+              [
+                24.941597,
+                60.16869803
+              ],
+              [
+                24.941492,
+                60.16866103
+              ]
+            ]
+          ]
+        ]
+      },
+      "id": "29"
+    },
+    {
       "type": "Feature",
       "properties": {
         "terrace_id": "ruuhka",
@@ -347,7 +1432,10 @@
         "permit_id": "VP2200693",
         "permit_count": 1,
         "distance_m": 3.6,
-        "similarity": 1.0
+        "similarity": 1.0,
+        "permit_kind": "Kesäterassi",
+        "fetched": "2026-06-18",
+        "rental_ends": null
       },
       "geometry": {
         "type": "MultiPolygon",
@@ -377,10 +1465,10 @@
             ]
           ]
         ]
-      }
+      },
+      "id": "30"
     },
     {
-      "id": "9",
       "type": "Feature",
       "properties": {
         "terrace_id": "rytmi",
@@ -389,7 +1477,10 @@
         "permit_id": "VP2200470",
         "permit_count": 1,
         "distance_m": 3.0,
-        "similarity": 1.0
+        "similarity": 1.0,
+        "permit_kind": "Kesäterassi",
+        "fetched": "2026-06-18",
+        "rental_ends": null
       },
       "geometry": {
         "type": "MultiPolygon",
@@ -419,10 +1510,83 @@
             ]
           ]
         ]
-      }
+      },
+      "id": "31"
     },
     {
-      "id": "10",
+      "type": "Feature",
+      "properties": {
+        "terrace_id": "shelter",
+        "bar_name": "Shelter",
+        "permit_name": "Shelter",
+        "permit_id": "VP2500368",
+        "permit_count": 1,
+        "distance_m": 4.9,
+        "similarity": 1.0,
+        "permit_kind": "Talviterassi",
+        "fetched": "2026-11-28",
+        "rental_ends": "2027-03-31"
+      },
+      "geometry": {
+        "type": "MultiPolygon",
+        "coordinates": [
+          [
+            [
+              [
+                24.959117,
+                60.16893103
+              ],
+              [
+                24.959175,
+                60.16891703
+              ],
+              [
+                24.959292,
+                60.16903303
+              ],
+              [
+                24.959297,
+                60.16903803
+              ],
+              [
+                24.959556,
+                60.16904403
+              ],
+              [
+                24.959556,
+                60.16906603
+              ],
+              [
+                24.959424,
+                60.16906503
+              ],
+              [
+                24.959298,
+                60.16906203
+              ],
+              [
+                24.959271,
+                60.16905603
+              ],
+              [
+                24.959249,
+                60.16904703
+              ],
+              [
+                24.959217,
+                60.16903503
+              ],
+              [
+                24.959117,
+                60.16893103
+              ]
+            ]
+          ]
+        ]
+      },
+      "id": "32"
+    },
+    {
       "type": "Feature",
       "properties": {
         "terrace_id": "sivukirjasto",
@@ -431,7 +1595,10 @@
         "permit_id": "VP2200296",
         "permit_count": 2,
         "distance_m": 4.7,
-        "similarity": 1.0
+        "similarity": 1.0,
+        "permit_kind": "Kesäterassi",
+        "fetched": "2026-06-18",
+        "rental_ends": null
       },
       "geometry": {
         "type": "MultiPolygon",
@@ -485,19 +1652,22 @@
             ]
           ]
         ]
-      }
+      },
+      "id": "33"
     },
     {
-      "id": "11",
       "type": "Feature",
       "properties": {
-        "terrace_id": "william_k_kurvi",
-        "bar_name": "William K. Kurvi",
-        "permit_name": "William K. Kurvi",
-        "permit_id": "VP2200338",
+        "terrace_id": "st_urhos_pub",
+        "bar_name": "St Urho's Pub",
+        "permit_name": "St. Urho's Pub",
+        "permit_id": "VP2200207",
         "permit_count": 1,
         "distance_m": 3.5,
-        "similarity": 1.0
+        "similarity": 1.0,
+        "permit_kind": "Talviterassi",
+        "fetched": "2026-11-28",
+        "rental_ends": "2027-03-31"
       },
       "geometry": {
         "type": "MultiPolygon",
@@ -505,32 +1675,251 @@
           [
             [
               [
-                24.96141,
-                60.18743803
+                24.93159,
+                60.17411203
               ],
               [
-                24.961436,
-                60.18744703
+                24.93157,
+                60.17409903
               ],
               [
-                24.961343,
-                60.18751403
+                24.93178,
+                60.17402303
               ],
               [
-                24.961317,
-                60.18750503
+                24.9318,
+                60.17403603
               ],
               [
-                24.96141,
-                60.18743803
+                24.93159,
+                60.17411203
               ]
             ]
           ]
         ]
-      }
+      },
+      "id": "34"
     },
     {
-      "id": "12",
+      "type": "Feature",
+      "properties": {
+        "terrace_id": "storyville",
+        "bar_name": "Storyville",
+        "permit_name": "Storyville",
+        "permit_id": "VP2200577",
+        "permit_count": 2,
+        "distance_m": 21.8,
+        "similarity": 1.0,
+        "permit_kind": "Talviterassi",
+        "fetched": "2026-11-28",
+        "rental_ends": "2027-03-31"
+      },
+      "geometry": {
+        "type": "MultiPolygon",
+        "coordinates": [
+          [
+            [
+              [
+                24.932624,
+                60.17361903
+              ],
+              [
+                24.932625,
+                60.17362703
+              ],
+              [
+                24.932643,
+                60.17363803
+              ],
+              [
+                24.932666,
+                60.17364303
+              ],
+              [
+                24.932692,
+                60.17363903
+              ],
+              [
+                24.932707,
+                60.17363103
+              ],
+              [
+                24.932712,
+                60.17361903
+              ],
+              [
+                24.932626,
+                60.17361203
+              ],
+              [
+                24.932624,
+                60.17361903
+              ]
+            ]
+          ],
+          [
+            [
+              [
+                24.93252,
+                60.17370203
+              ],
+              [
+                24.932543,
+                60.17369503
+              ],
+              [
+                24.932548,
+                60.17368303
+              ],
+              [
+                24.932539,
+                60.17367103
+              ],
+              [
+                24.932522,
+                60.17366503
+              ],
+              [
+                24.932499,
+                60.17366403
+              ],
+              [
+                24.932482,
+                60.17366703
+              ],
+              [
+                24.932472,
+                60.17367503
+              ],
+              [
+                24.932467,
+                60.17368303
+              ],
+              [
+                24.932468,
+                60.17368703
+              ],
+              [
+                24.932453,
+                60.17368703
+              ],
+              [
+                24.932459,
+                60.17369903
+              ],
+              [
+                24.93247,
+                60.17370603
+              ],
+              [
+                24.932491,
+                60.17371003
+              ],
+              [
+                24.932497,
+                60.17370203
+              ],
+              [
+                24.93252,
+                60.17370203
+              ]
+            ]
+          ]
+        ]
+      },
+      "id": "35"
+    },
+    {
+      "type": "Feature",
+      "properties": {
+        "terrace_id": "svenska_klubben",
+        "bar_name": "Svenska Klubben",
+        "permit_name": "Ravintola Svenska Klubben",
+        "permit_id": "VP2500419",
+        "permit_count": 1,
+        "distance_m": 29.7,
+        "similarity": 1.0,
+        "permit_kind": "Talviterassi",
+        "fetched": "2026-11-28",
+        "rental_ends": "2027-03-31"
+      },
+      "geometry": {
+        "type": "MultiPolygon",
+        "coordinates": [
+          [
+            [
+              [
+                24.960098,
+                60.17411803
+              ],
+              [
+                24.960182,
+                60.17410103
+              ],
+              [
+                24.960215,
+                60.17414303
+              ],
+              [
+                24.960133,
+                60.17416103
+              ],
+              [
+                24.960098,
+                60.17411803
+              ]
+            ]
+          ]
+        ]
+      },
+      "id": "36"
+    },
+    {
+      "type": "Feature",
+      "properties": {
+        "terrace_id": "the_old_irish_pub",
+        "bar_name": "The Old Irish Pub",
+        "permit_name": "The Old Irish Pub Helsinki",
+        "permit_id": "VP2200737",
+        "permit_count": 1,
+        "distance_m": 3.6,
+        "similarity": 1.0,
+        "permit_kind": "Talviterassi",
+        "fetched": "2026-11-28",
+        "rental_ends": "2027-03-31"
+      },
+      "geometry": {
+        "type": "MultiPolygon",
+        "coordinates": [
+          [
+            [
+              [
+                24.940501,
+                60.16810903
+              ],
+              [
+                24.940463,
+                60.16813503
+              ],
+              [
+                24.940326,
+                60.16808703
+              ],
+              [
+                24.940363,
+                60.16806103
+              ],
+              [
+                24.940501,
+                60.16810903
+              ]
+            ]
+          ]
+        ]
+      },
+      "id": "37"
+    },
+    {
       "type": "Feature",
       "properties": {
         "terrace_id": "toveri",
@@ -539,7 +1928,10 @@
         "permit_id": "VP2500312",
         "permit_count": 2,
         "distance_m": 5.6,
-        "similarity": 1.0
+        "similarity": 1.0,
+        "permit_kind": "Kesäterassi",
+        "fetched": "2026-06-18",
+        "rental_ends": null
       },
       "geometry": {
         "type": "MultiPolygon",
@@ -593,10 +1985,149 @@
             ]
           ]
         ]
-      }
+      },
+      "id": "38"
     },
     {
-      "id": "13",
+      "type": "Feature",
+      "properties": {
+        "terrace_id": "u_kaleva_bar",
+        "bar_name": "U. Kaleva Bar",
+        "permit_name": "U.Kaleva",
+        "permit_id": "VP2300058",
+        "permit_count": 1,
+        "distance_m": 4.8,
+        "similarity": 1.0,
+        "permit_kind": "Talviterassi",
+        "fetched": "2026-11-28",
+        "rental_ends": "2027-03-31"
+      },
+      "geometry": {
+        "type": "MultiPolygon",
+        "coordinates": [
+          [
+            [
+              [
+                24.939527,
+                60.16793403
+              ],
+              [
+                24.939594,
+                60.16788703
+              ],
+              [
+                24.939652,
+                60.16790703
+              ],
+              [
+                24.939586,
+                60.16795403
+              ],
+              [
+                24.939527,
+                60.16793403
+              ]
+            ]
+          ]
+        ]
+      },
+      "id": "39"
+    },
+    {
+      "type": "Feature",
+      "properties": {
+        "terrace_id": "viinibaari_venn",
+        "bar_name": "Viinibaari Venn",
+        "permit_name": "Venn",
+        "permit_id": "VP2200397",
+        "permit_count": 1,
+        "distance_m": 14.3,
+        "similarity": 1.0,
+        "permit_kind": "Talviterassi",
+        "fetched": "2026-11-28",
+        "rental_ends": "2027-03-31"
+      },
+      "geometry": {
+        "type": "MultiPolygon",
+        "coordinates": [
+          [
+            [
+              [
+                24.945482,
+                60.16838303
+              ],
+              [
+                24.945503,
+                60.16838403
+              ],
+              [
+                24.945486,
+                60.16852003
+              ],
+              [
+                24.945465,
+                60.16851903
+              ],
+              [
+                24.945482,
+                60.16838303
+              ]
+            ]
+          ]
+        ]
+      },
+      "id": "40"
+    },
+    {
+      "type": "Feature",
+      "properties": {
+        "terrace_id": "villi_waino",
+        "bar_name": "Villi Wäinö",
+        "permit_name": "Villi Wäinö",
+        "permit_id": "VP2200527",
+        "permit_count": 1,
+        "distance_m": 3.3,
+        "similarity": 1.0,
+        "permit_kind": "Talviterassi",
+        "fetched": "2026-11-28",
+        "rental_ends": "2027-03-31"
+      },
+      "geometry": {
+        "type": "MultiPolygon",
+        "coordinates": [
+          [
+            [
+              [
+                24.939907,
+                60.16791103
+              ],
+              [
+                24.93987,
+                60.16793603
+              ],
+              [
+                24.939751,
+                60.16789503
+              ],
+              [
+                24.939693,
+                60.16787803
+              ],
+              [
+                24.939739,
+                60.16785203
+              ],
+              [
+                24.939907,
+                60.16791103
+              ]
+            ]
+          ]
+        ]
+      },
+      "id": "41"
+    },
+    {
       "type": "Feature",
       "properties": {
         "terrace_id": "way_bakery",
@@ -605,7 +2136,10 @@
         "permit_id": "VP2200386",
         "permit_count": 1,
         "distance_m": 5.3,
-        "similarity": 1.0
+        "similarity": 1.0,
+        "permit_kind": "Kesäterassi",
+        "fetched": "2026-06-18",
+        "rental_ends": null
       },
       "geometry": {
         "type": "MultiPolygon",
@@ -635,7 +2169,53 @@
             ]
           ]
         ]
-      }
+      },
+      "id": "42"
+    },
+    {
+      "type": "Feature",
+      "properties": {
+        "terrace_id": "william_k_kurvi",
+        "bar_name": "William K. Kurvi",
+        "permit_name": "William K. Kurvi",
+        "permit_id": "VP2200338",
+        "permit_count": 1,
+        "distance_m": 3.5,
+        "similarity": 1.0,
+        "permit_kind": "Kesäterassi",
+        "fetched": "2026-06-18",
+        "rental_ends": null
+      },
+      "geometry": {
+        "type": "MultiPolygon",
+        "coordinates": [
+          [
+            [
+              [
+                24.96141,
+                60.18743803
+              ],
+              [
+                24.961436,
+                60.18744703
+              ],
+              [
+                24.961343,
+                60.18751403
+              ],
+              [
+                24.961317,
+                60.18750503
+              ],
+              [
+                24.96141,
+                60.18743803
+              ]
+            ]
+          ]
+        ]
+      },
+      "id": "43"
     }
   ]
 }

@@ -1,24 +1,276 @@
 // Terracer page: one screen with a shadow map above per-bar sun strips.
 (() => {
-  const DATA = JSON.parse(document.getElementById('terracer-data').textContent);
+  const DATA_EL = document.getElementById('terracer-data');
+  const DATA = JSON.parse(DATA_EL.textContent);
   const SLOTS = DATA.slots;
   const N = SLOTS.length;
   const BARS = DATA.bars;
   const DATES = DATA.dates;
-  for (const d of DATES) for (const id in d.s) d.s[id] = [...d.s[id]].map((c) => parseInt(c, 11) / 10);
-
-  const boxed = (points) => {
-    const xs = points.map((p) => p[0]);
-    const ys = points.map((p) => p[1]);
-    return { x0: Math.min(...xs), x1: Math.max(...xs), y0: Math.min(...ys), y1: Math.max(...ys) };
-  };
-  const ROADS = DATA.roads.map(([width, line]) => ({ width, line, ...boxed(line) }));
-  const ROAD_WIDTHS = [...new Set(ROADS.map((r) => r.width))].sort((a, b) => a - b);
-  const WATER = DATA.water;
-
-  const BLOCKS = DATA.blocks.map(([height, ring]) => ({ height, ring, ...boxed(ring) }));
+  // Sun fractions come as one string per bar, in the order of BARS.
+  for (const d of DATES) d.s = d.s.map((digits) => [...digits].map((c) => parseInt(c, 11) / 10));
+  BARS.forEach((b, i) => { b.i = i; b.x0 = b.x1 = b.x; b.y0 = b.y1 = b.y; });
 
   const clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
+
+  // --- Map geometry ---------------------------------------------------------
+  // A uniform grid: each feature is listed in every cell its box touches, so a
+  // frame only visits what is near the view.
+  const [X0, Y0, X1, Y1] = DATA.bounds;
+  const CELL_M = 250;
+  const GX = Math.ceil((X1 - X0) / CELL_M) + 1, GY = Math.ceil((Y1 - Y0) / CELL_M) + 1;
+  const cellX = (x) => clamp(Math.floor((x - X0) / CELL_M), 0, GX - 1);
+  const cellY = (y) => clamp(Math.floor((y - Y0) / CELL_M), 0, GY - 1);
+  function makeGrid(items) {
+    const cells = Array.from({ length: GX * GY }, () => []);
+    for (const it of items) {
+      for (let j = cellY(it.y0); j <= cellY(it.y1); j++) for (let i = cellX(it.x0); i <= cellX(it.x1); i++) cells[j * GX + i].push(it);
+    }
+    return { cells, stamp: 0 };
+  }
+  // Every item whose box meets the rectangle, once each.
+  function query(grid, x0, y0, x1, y1, out = []) {
+    out.length = 0;
+    const stamp = ++grid.stamp;
+    for (let j = cellY(y0), j1 = cellY(y1); j <= j1; j++) {
+      for (let i = cellX(x0), i1 = cellX(x1); i <= i1; i++) {
+        for (const it of grid.cells[j * GX + i]) {
+          if (it.seen === stamp || it.x1 < x0 || it.x0 > x1 || it.y1 < y0 || it.y0 > y1) continue;
+          it.seen = stamp;
+          out.push(it);
+        }
+      }
+    }
+    return out;
+  }
+  const BAR_GRID = makeGrid(BARS);
+
+  // Layers arrive as flat integers: a header, then rings of a point count and
+  // that many points, each a step from the previous point in the same layer.
+  function decodeLayer(flat, head, multi) {
+    const out = [];
+    let k = 0, x = 0, y = 0;
+    while (k < flat.length) {
+      const values = flat.slice(k, k + head);
+      k += head;
+      const count = multi ? flat[k++] : 1, rings = [];
+      for (let r = 0; r < count; r++) {
+        const n = flat[k++], pts = new Float64Array(2 * n);
+        for (let q = 0; q < 2 * n; q += 2) { x += flat[k++]; y += flat[k++]; pts[q] = x; pts[q + 1] = y; }
+        rings.push(pts);
+      }
+      out.push({ values, rings });
+    }
+    return out;
+  }
+  const boxOf = (rings) => {
+    let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
+    for (const r of rings) {
+      for (let q = 0; q < r.length; q += 2) {
+        x0 = Math.min(x0, r[q]); x1 = Math.max(x1, r[q]); y0 = Math.min(y0, r[q + 1]); y1 = Math.max(y1, r[q + 1]);
+      }
+    }
+    return { x0, y0, x1, y1 };
+  };
+  const signedArea = (r) => {
+    let a = 0;
+    for (let q = 0, n = r.length; q < n; q += 2) a += r[q] * r[(q + 3) % n] - r[(q + 2) % n] * r[q + 1];
+    return a / 2;
+  };
+  // Shadows rely on every ring winding the same way, so pieces add up when filled.
+  const counterClockwise = (r) => {
+    if (signedArea(r) >= 0) return r;
+    const out = new Float64Array(r.length);
+    for (let q = 0; q < r.length; q += 2) { out[r.length - 2 - q] = r[q]; out[r.length - 1 - q] = r[q + 1]; }
+    return out;
+  };
+  function hullOf(r) {
+    const pts = [];
+    for (let q = 0; q < r.length; q += 2) pts.push([r[q], r[q + 1]]);
+    pts.sort((a, b) => a[0] - b[0] || a[1] - b[1]);
+    const cross = (o, a, b) => (a[0] - o[0]) * (b[1] - o[1]) - (a[1] - o[1]) * (b[0] - o[0]);
+    const half = (list) => {
+      const h = [];
+      for (const p of list) { while (h.length >= 2 && cross(h[h.length - 2], h[h.length - 1], p) <= 0) h.pop(); h.push(p); }
+      h.pop();
+      return h;
+    };
+    return Float64Array.from([...half(pts), ...half([...pts].reverse())].flat());
+  }
+
+  let BLOCKS = [], ROADS = [], WATER = [], ROAD_WIDTHS = [], NORTH = [];
+  // Beyond the north edge the city goes on. Where the edge is land, the page
+  // draws more land with made-up woods on it: patches of trees of random size
+  // and thickness, different on every visit, in one small picture.
+  // The land fans out from each stretch of the edge at 45 degrees on both
+  // sides, so it reads as a coast running off the map, not a block set on top.
+  const NORTH_DEPTH_M = 4000, NORTH_SIDE_M = 2400, NORTH_PATCHES = 150;
+  let northTint = null;
+  function paintNorth(done) {
+    if (!NORTH.length) return;
+    const span = X1 - X0 + 2 * NORTH_SIDE_M;
+    if (!done) {
+      const canvas = document.createElement('canvas');
+      canvas.width = Math.ceil(span / TINT_M_PER_PX);
+      canvas.height = Math.ceil(NORTH_DEPTH_M / TINT_M_PER_PX);
+      const g = canvas.getContext('2d');
+      g.beginPath();
+      const at = (x) => (x - X0 + NORTH_SIDE_M) / TINT_M_PER_PX;
+      for (const [a, b] of NORTH) {
+        g.moveTo(at(a), canvas.height);
+        g.lineTo(at(a - NORTH_DEPTH_M), 0);
+        g.lineTo(at(b + NORTH_DEPTH_M), 0);
+        g.lineTo(at(b), canvas.height);
+        g.closePath();
+      }
+      g.clip();
+      northTint = { canvas, g, ready: false };
+    }
+    const g = northTint.g, until = Math.min(NORTH_PATCHES, done + 10);
+    const tree = (x, y) => {
+      const r = (2.6 + Math.random() * 3) / TINT_M_PER_PX, X = x / TINT_M_PER_PX, Y = y / TINT_M_PER_PX;
+      g.moveTo(X + r, Y);
+      g.arc(X, Y, r, 0, 7);
+    };
+    g.beginPath();
+    for (let n = done; n < until; n++) {
+      // A wood is a few overlapping clumps, so its edge is never a clean circle.
+      const cx = Math.random() * span, cy = Math.random() * NORTH_DEPTH_M;
+      const reach = 60 + Math.random() ** 2 * 300, thick = 0.2 + Math.random() * 0.6;
+      for (let clump = 2 + Math.floor(Math.random() * 5); clump > 0; clump--) {
+        const away = Math.random() * reach * 0.9, bearing = Math.random() * 2 * Math.PI;
+        const x = cx + away * Math.cos(bearing), y = cy + away * Math.sin(bearing), size = reach * (0.25 + Math.random() * 0.45);
+        for (let q = Math.round((thick * Math.PI * size * size) / 60); q > 0; q--) {
+          const far = Math.sqrt(Math.random()) * size * (0.75 + Math.random() * 0.35), turn = Math.random() * 2 * Math.PI;
+          tree(x + far * Math.cos(turn), y + far * Math.sin(turn));
+        }
+      }
+      // And single trees scattered between the woods.
+      for (let q = Math.round((span * NORTH_DEPTH_M) / NORTH_PATCHES / 2500); q > 0; q--) tree(Math.random() * span, Math.random() * NORTH_DEPTH_M);
+    }
+    g.fill();
+    if (until < NORTH_PATCHES) { setTimeout(() => paintNorth(until), 0); return; }
+    northTint.ready = true;
+    mapVersion++;
+    requestFrame();
+  }
+  let BLOCK_GRID = makeGrid([]), ROAD_GRID = makeGrid([]), mapVersion = 0;
+  function useMap(map) {
+    BLOCKS = decodeLayer(map.blocks, 1, false).map(({ values, rings }) => {
+      const ring = counterClockwise(rings[0]);
+      return { height: values[0], ring, area: signedArea(ring), hull: null, ...boxOf(rings) };
+    });
+    ROADS = decodeLayer(map.roads, 1, false).map(({ values, rings }) => ({ width: values[0], line: rings[0], ...boxOf(rings) }));
+    WATER = decodeLayer(map.water, 0, true).map(({ rings }) => ({ rings, ...boxOf(rings) }));
+    ROAD_WIDTHS = [...new Set(ROADS.map((r) => r.width))].sort((a, b) => a - b);
+    // Land carries on past the north edge.
+    NORTH = map.north || [];
+    paintNorth(0);
+    BLOCK_GRID = makeGrid(BLOCKS);
+    ROAD_GRID = makeGrid(ROADS);
+    mapVersion++;
+    requestFrame();
+  }
+  // After first paint, so the table never waits on the geometry.
+  async function loadMap() {
+    if (!DATA_EL.dataset.map) return;
+    for (let attempt = 1; attempt <= 3; attempt++) {
+      try {
+        const response = await fetch(DATA_EL.dataset.map);
+        if (response.ok) { useMap(await response.json()); return; }
+      } catch { /* try again */ }
+      await new Promise((done) => setTimeout(done, 2000 * attempt));
+    }
+  }
+
+  // --- Trees ----------------------------------------------------------------
+  // The file holds a position and a crown radius per tree, three characters
+  // each, grouped in square cells. Every crown gets one of a set of outlines
+  // drawn afresh each time the page opens, so no two visits look quite alike.
+  const TREE_SHAPE_COUNT = 48, TREE_SHAPE_POINTS = 40;
+  // A cloud-like outline: a ring of soft bumps on a slightly squashed circle.
+  const treeShape = () => {
+    const bumps = 6 + Math.floor(Math.random() * 3), phase = Math.random() * 7, tilt = Math.random() * Math.PI;
+    const pts = new Float32Array(2 * TREE_SHAPE_POINTS);
+    for (let k = 0; k < TREE_SHAPE_POINTS; k++) {
+      const a = (k / TREE_SHAPE_POINTS) * 2 * Math.PI;
+      const r = (1 + 0.14 * Math.cos(2 * (a - tilt))) * (0.8 + 0.2 * Math.abs(Math.sin((bumps * a) / 2 + phase)) ** 0.7);
+      pts[2 * k] = r * Math.cos(a);
+      pts[2 * k + 1] = r * Math.sin(a);
+    }
+    return pts;
+  };
+  const TREE_SHAPES = Array.from({ length: TREE_SHAPE_COUNT }, treeShape);
+  let TREES = null;
+  function useTrees(packed) {
+    if (!packed.cols) return;
+    const value = new Uint8Array(128);
+    [...'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_'].forEach((c, i) => { value[c.charCodeAt(0)] = i; });
+    const at = (text, k) => value[text.charCodeAt(k)];
+    const cells = [];
+    let k = 0;
+    for (let c = 0; c < packed.counts.length / 2; c++) {
+      const n = at(packed.counts, 2 * c) * 64 + at(packed.counts, 2 * c + 1);
+      if (!n) { cells.push(null); continue; }
+      const cellX0 = packed.x0 + (c % packed.cols) * packed.cell, cellY0 = packed.y0 + Math.floor(c / packed.cols) * packed.cell;
+      const x = new Float32Array(n), y = new Float32Array(n), r = new Float32Array(n), shape = new Uint8Array(n);
+      let cover = 0;
+      for (let i = 0; i < n; i++, k += 3) {
+        x[i] = cellX0 + at(packed.trees, k);
+        y[i] = cellY0 + at(packed.trees, k + 1);
+        r[i] = 2 + at(packed.trees, k + 2) / 10;
+        shape[i] = Math.floor(Math.random() * TREE_SHAPE_COUNT);
+        cover += Math.PI * r[i] * r[i];
+      }
+      cells.push({ n, x, y, r, shape, x0: cellX0, y0: cellY0, cover: Math.min(1, cover / (packed.cell * packed.cell)) });
+    }
+    TREES = { cell: packed.cell, x0: packed.x0, y0: packed.y0, cols: packed.cols, rows: cells.length / packed.cols, cells, tint: null };
+    mapVersion++;
+    requestFrame();
+    paintTint(TREES, 0);
+  }
+  // Zoomed out, trees are a flat tint. All of them are painted once into one
+  // small picture of the whole map, a few rows of cells at a time so the page
+  // stays responsive, and the map then shows a piece of that picture.
+  function paintTint(T, row) {
+    if (!T.tint) {
+      const canvas = document.createElement('canvas');
+      canvas.width = Math.ceil((T.cols * T.cell) / TINT_M_PER_PX);
+      canvas.height = Math.ceil((T.rows * T.cell) / TINT_M_PER_PX);
+      T.tint = { canvas, g: canvas.getContext('2d'), ready: false };
+    }
+    const g = T.tint.g, top = T.y0 + T.rows * T.cell, until = Math.min(T.rows, row + 6);
+    g.beginPath();
+    for (let j = row; j < until; j++) {
+      for (let i = 0; i < T.cols; i++) {
+        const c = T.cells[j * T.cols + i];
+        if (!c) continue;
+        for (let q = 0; q < c.n; q++) {
+          const X = (c.x[q] - T.x0) / TINT_M_PER_PX, Y = (top - c.y[q]) / TINT_M_PER_PX, R = (c.r[q] * 1.1) / TINT_M_PER_PX;
+          g.moveTo(X + R, Y);
+          g.arc(X, Y, R, 0, 7);
+        }
+      }
+    }
+    g.fill();
+    if (until < T.rows) { setTimeout(() => paintTint(T, until), 0); return; }
+    T.tint.ready = true;
+    mapVersion++;
+    requestFrame();
+  }
+  // Calls back for every cell of trees that meets the rectangle.
+  function treeCells(x0, y0, x1, y1, each) {
+    const T = TREES, i0 = Math.max(0, Math.floor((x0 - T.x0) / T.cell)), i1 = Math.min(T.cols - 1, Math.floor((x1 - T.x0) / T.cell));
+    const j0 = Math.max(0, Math.floor((y0 - T.y0) / T.cell)), j1 = Math.min(T.rows - 1, Math.floor((y1 - T.y0) / T.cell));
+    for (let j = j1; j >= j0; j--) for (let i = i0; i <= i1; i++) { const c = T.cells[j * T.cols + i]; if (c) each(c); }
+  }
+  async function loadTrees() {
+    if (!DATA_EL.dataset.trees) return;
+    try {
+      const response = await fetch(DATA_EL.dataset.trees);
+      if (response.ok) useTrees(await response.json());
+    } catch { /* the map is whole without trees */ }
+  }
+
   const esc = (s) => s.replace(/&/g, '&amp;').replace(/</g, '&lt;');
   const fmt = (m) => `${String(Math.floor(m / 60) % 24).padStart(2, '0')}:${String(m % 60).padStart(2, '0')}`;
 
@@ -151,7 +403,7 @@
     .map((h) => `<span aria-hidden="true" data-label="${String(h).padStart(2, '0')}" style="left:${(((h - 8) * 2 + 0.5) / N) * 100}%"></span>`).join('');
   app.innerHTML = `
     <canvas class="map"></canvas>
-    <div class="credit">© City of Helsinki, FMI</div>
+    <div class="credit">© City of Helsinki, HSY, OpenStreetMap, FMI</div>
     <div class="sheet">
       <button class="stats round" aria-label="Sunniest terraces"><svg width="20" height="20" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M3.5 14V8.5M8 14V3M12.5 14v-3.5"/></svg></button>
       <button class="pill" aria-label="Drag sideways to change the value, or up and down to resize the table. Arrow keys also work."></button>
@@ -166,7 +418,7 @@
       </div>
       <div class="track-wrap"><div class="track"></div></div>
       <div class="mini"></div>
-      <div class="wrap"><div class="list"></div></div>
+      <div class="wrap"><div class="list"><div class="rows"></div></div></div>
     </div>
     <div class="board" hidden>
       <button class="board-close round" aria-label="Back to the table"><svg width="18" height="18" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M3.5 3.5l9 9M12.5 3.5l-9 9"/></svg></button>
@@ -177,27 +429,51 @@
     </div>`;
   const $ = (q) => app.querySelector(q);
   const canvas = $('.map'), sheet = $('.sheet'), pill = $('.pill'), column = $('.column'), neck = $('.neck');
-  const track = $('.track'), mini = $('.mini'), wrap = $('.wrap'), list = $('.list');
+  const track = $('.track'), mini = $('.mini'), wrap = $('.wrap'), list = $('.list'), rows = $('.rows');
   const dateButton = $('.date'), todayButton = $('.today'), hrow = $('.hrow'), countLabel = $('.count');
   const statsButton = $('.stats'), noForecastNote = $('.no-forecast');
   const board = $('.board'), rangeBox = $('.range'), rangePill = $('.range-pill'), rangeStops = $('.range-stops'), boardList = $('.board-list');
   const ctx = canvas.getContext('2d');
-  const shadowCanvas = document.createElement('canvas');
-  const shadowCtx = shadowCanvas.getContext('2d');
+  // The map is painted from three layers, so colours can ease every frame
+  // without redrawing geometry: shadows (per sun position), water, and
+  // streets with buildings. Each is one colour, recoloured in place.
+  const layer = () => { const c = document.createElement('canvas'); return { canvas: c, g: c.getContext('2d'), colour: '' }; };
+  const shadowMask = layer(), waterMask = layer(), baseMask = layer();
+  // Trees add four more: the dappled shade they cast, and a crown's dark rim,
+  // body and lit patch.
+  const treeShade = layer(), treeDark = layer(), treeMid = layer(), treeLit = layer();
+  const MASKS = [shadowMask, waterMask, baseMask, treeShade, treeDark, treeMid, treeLit];
   const dpr = Math.min(window.devicePixelRatio || 1, 2);
   const still = matchMedia('(prefers-reduced-motion: reduce)').matches;
 
   const DEFAULT_ZOOM = 2; // metres per CSS pixel; smaller is closer
   const MIN_ZOOM = 0.5;
-  const MAX_ZOOM = 5;
   const MIN_ROAD_PX = { 3: 0.8, 8: 1.5, 13: 2.5 };
+  const FOOTPATHS_FADE = [3, 4.5]; // zoom over which the thinnest streets fade out
+  const HULL_ZOOM = 6; // from here shadows are cast from each building's outline hull
   const MAX_SHADOW_M = 260;
+  const TREE_GREEN = '#7CC47A'; // spring, from the date ribbon
+  const TREE_TINT_ZOOM = 2.6; // further out, trees are a flat tint
+  const TINT_M_PER_PX = 4; // scale of the one picture that holds the tint
+  const TREE_DETAIL_ZOOM = 1; // closer in, every crown gets its own outline
+  const TREE_FLECK_ZOOM = 1.4; // sun flecks in the shade, where a fleck is a pixel or more
+  const TREE_SHADE_SIZES = 6;
+  const TREE_SHADE_ALPHA = 0.6; // leaves let some light through
+  const TREE_SHADE_M = 120;
+  const FLECK_TILE_M = 32, FLECK_PX_PER_M = 4;
+  const ROW_H = 48; // keep in step with .list .row in terracer.css
+  const ROW_MARGIN = 8; // rows kept rendered past each edge of the list
+  const MIN_VIEW_PX = 120; // a smaller map is a sliver, so the table keeps its bars
+  const SETTLE_MS = 120;
+  const BATCH = 32; // footprints per filled path
+  const MASK_MARGIN = 128; // CSS px drawn around the view, so a pan can reuse the masks
+  const SHARP_MS = 90; // rest needed before shifted masks are redrawn
+  const VIEW_KEY = 'terracer-view';
   const SNAP_PX = 70;
   const MINI_H = 50;
   const FULL_TABLE_PAD = 74; // keeps the pill clear of the round button
-  const [X0, Y0, X1, Y1] = DATA.bounds;
 
-  let W = 0, H = 0, MID = 0, MAP_TOP = 0;
+  let W = 0, H = 0, MID = 0, MAP_TOP = 0, maxZoom = 5;
   let doy = TODAY, slot = NOW_SLOT, picking = false;
   let rest = doy, lensCentre = doy;
   let dateRow, weekday;
@@ -287,23 +563,40 @@
 
   const hours = (b) => b.h[weekday];
   const isOpen = (b, j) => { const h = hours(b); return !!h && h[0] <= SLOTS[j] && SLOTS[j] < h[1]; };
-  const isSunny = (b, j) => isOpen(b, j) && dateRow.s[b.id][j] >= 0.5;
+  const isSunny = (b, j) => isOpen(b, j) && dateRow.s[b.i][j] >= 0.5;
   const sunnyRun = (b, j) => { let k = 0; while (j + k < N && isSunny(b, j + k)) k++; return k; };
   const sunLeft = (b, j) => { let k = 0; for (let q = j; q < N; q++) if (isSunny(b, q)) k++; return k; };
   const nextSun = (b, j) => { for (let q = j; q < N; q++) if (isSunny(b, q)) return q; return -1; };
-  const skyLeft = (b, j) => {
+  const byName = new Intl.Collator().compare;
+  // Sunny now, then most open sun left (weighted by the sky), then open now.
+  // Keys are worked out once per bar, not once per comparison.
+  function rank(bars) {
     const sky = skyRow(dateOf(doy));
-    let total = 0;
-    for (let q = j; q < N; q++) if (isSunny(b, q)) total += sky[q] ?? 1;
-    return total;
-  };
-  const ranked = () => [...BARS].sort((a, b) => (isSunny(b, slot) - isSunny(a, slot)) || (skyLeft(b, slot) - skyLeft(a, slot)) || (sunLeft(b, slot) - sunLeft(a, slot)) || (isOpen(b, slot) - isOpen(a, slot)) || a.n.localeCompare(b.n));
+    return bars.map((b) => {
+      let skyTotal = 0, left = 0;
+      for (let q = slot; q < N; q++) if (isSunny(b, q)) { left++; skyTotal += sky[q] ?? 1; }
+      return { b, now: +isSunny(b, slot), skyTotal, left, open: +isOpen(b, slot) };
+    }).sort((p, q) => (q.now - p.now) || (q.skyTotal - p.skyTotal) || (q.left - p.left) || (q.open - p.open) || byName(p.b.n, q.b.n))
+      .map((k) => k.b);
+  }
 
-  let order = ranked(), selected = order[0];
+  // The table lists the bars in the visible map, as of the last time it settled.
+  let inView = BARS, order = [], rowOf = new Map(), selected = null;
+  const setOrder = (bars) => { order = bars; rowOf = new Map(bars.map((b, i) => [b, i])); };
   let colours = paletteAt(dateRow, slot).map((c) => [...c]), P = {};
   let top = 0, topTarget = 0, raf = 0;
   let cx = 0, cy = 0, cxTarget = 0, cyTarget = 0;
-  let zoom = DEFAULT_ZOOM, zoomTarget = DEFAULT_ZOOM;
+
+  // The last view is restored; stored in map coordinates, so new data keeps it.
+  let start = { x: DATA.centre[0], y: DATA.centre[1], zoom: DEFAULT_ZOOM };
+  try {
+    const saved = JSON.parse(localStorage.getItem(VIEW_KEY));
+    if (saved && [saved.x, saved.y, saved.z].every(Number.isFinite)) start = { x: saved.x - DATA.origin[0], y: saved.y - DATA.origin[1], zoom: saved.z };
+  } catch { /* no saved view */ }
+  const saveView = () => {
+    try { localStorage.setItem(VIEW_KEY, JSON.stringify({ x: Math.round(cx + DATA.origin[0]), y: Math.round(cy + DATA.origin[1]), z: +zoom.toFixed(3) })); } catch { /* storage off */ }
+  };
+  let zoom = start.zoom, zoomTarget = start.zoom;
 
   const cardHeight = () => (picking ? 50 + 52 : 44 + 20) + MINI_H + 4;
   const viewCentreY = () => top / 2 + 8;
@@ -314,7 +607,10 @@
   const py = (y) => viewCentreY() - (y - cy) / zoom;
 
   function applyColours() {
-    TOKENS.forEach((name, k) => { P[name] = toHex(colours[k]); app.style.setProperty(`--${name}`, P[name]); });
+    TOKENS.forEach((name, k) => {
+      const hex = toHex(colours[k]);
+      if (hex !== P[name]) { P[name] = hex; app.style.setProperty(`--${name}`, hex); }
+    });
     document.body.style.background = P.sheet;
   }
 
@@ -354,58 +650,393 @@
     placeHandle();
   }
 
+  // The map rectangle in metres: west, south, east, north.
+  const viewBox = (bottom = H) => {
+    const v = viewCentreY(), half = (W * zoom) / 2;
+    return [cx - half, cy - (bottom - v) * zoom, cx + half, cy + v * zoom];
+  };
+  const viewKey = () => `${cx} ${cy} ${zoom} ${top} ${W} ${H}`;
+  const found = [];
+  let VB = 0;
+
+  // Masks are drawn for a view plus a margin. While the view moves they are
+  // shifted and scaled instead of redrawn, and redrawn sharp once it rests.
+  let mask = null, maskSun = '', treeSun = '', drawnView = '', sharpTimer = 0, sharpen = false;
+  const maskW = () => W + 2 * MASK_MARGIN, maskH = () => H + 2 * MASK_MARGIN;
+  // Where the masks sit on screen: scale, then offset of their top-left corner.
+  const maskPlace = () => {
+    const s = mask.zoom / zoom;
+    return [s, W / 2 + (mask.cx - cx) / zoom - (MASK_MARGIN + W / 2) * s, viewCentreY() - (mask.cy - cy) / zoom - (MASK_MARGIN + mask.v) * s];
+  };
+  const maskCovers = () => {
+    const [s, x, y] = maskPlace();
+    return s > 0.67 && s < 1.5 && x <= 0 && y <= 0 && x + maskW() * s >= W && y + mask.bottom * s >= VB;
+  };
+  // Mask pixels from map metres, and the map rectangle a mask covers.
+  const maskTransform = () => { const k = 1 / mask.zoom; return [k, MASK_MARGIN + W / 2 - mask.cx * k, MASK_MARGIN + mask.v + mask.cy * k]; };
+  const maskBox = () => {
+    const half = (W / 2 + MASK_MARGIN) * mask.zoom;
+    return [mask.cx - half, mask.cy - (mask.bottom - MASK_MARGIN - mask.v) * mask.zoom, mask.cx + half, mask.cy + (mask.v + MASK_MARGIN) * mask.zoom];
+  };
+
   function drawMap() {
     if (top < 4 || !W) return;
+    // Only the strip above the sheet is painted, plus room for its rounded corners.
+    VB = Math.min(H, Math.ceil(visibleBottom()) + 32);
+    const view = viewKey();
+    const moving = !sharpen && (view !== drawnView || touching());
+    drawnView = view;
     const [azimuth, altitude] = dateRow.sun[slot];
-    const v = viewCentreY();
-    const left = cx - (W * zoom) / 2, right = cx + (W * zoom) / 2;
-    const north = cy + v * zoom, south = cy - (H - v) * zoom;
-
-    shadowCtx.globalCompositeOperation = 'source-over';
-    shadowCtx.clearRect(0, 0, W, H);
-    shadowCtx.fillStyle = '#000';
-    if (altitude <= 0.3) {
-      shadowCtx.fillRect(0, 0, W, H);
-    } else {
-      const perMetre = 1 / Math.tan((altitude * Math.PI) / 180);
-      const dx = -Math.sin((azimuth * Math.PI) / 180), dy = -Math.cos((azimuth * Math.PI) / 180);
-      const reach = MAX_SHADOW_M + 10;
-      for (const b of BLOCKS) {
-        if (b.x1 < left - reach || b.x0 > right + reach || b.y1 < south - reach || b.y0 > north + reach) continue;
-        const length = Math.min(b.height * perMetre, MAX_SHADOW_M), ex = dx * length, ey = dy * length, r = b.ring;
-        for (let j = 0; j < r.length; j++) {
-          const a = r[j], c = r[(j + 1) % r.length];
-          shadowCtx.beginPath();
-          shadowCtx.moveTo(px(a[0]), py(a[1]));
-          shadowCtx.lineTo(px(c[0]), py(c[1]));
-          shadowCtx.lineTo(px(c[0] + ex), py(c[1] + ey));
-          shadowCtx.lineTo(px(a[0] + ex), py(a[1] + ey));
-          shadowCtx.closePath();
-          shadowCtx.fill();
-        }
-        tracePolygon(shadowCtx, r, ex, ey);
-        shadowCtx.fill();
-      }
+    const sun = `${azimuth} ${altitude}`;
+    let exact = mask && mask.version === mapVersion && mask.W === W && mask.H === H
+      && mask.cx === cx && mask.cy === cy && mask.zoom === zoom && mask.v === viewCentreY() && mask.bottom >= VB + MASK_MARGIN;
+    if (!exact && (!moving || !mask || mask.version !== mapVersion || mask.W !== W || mask.H !== H || !maskCovers())) {
+      mask = { cx, cy, zoom, v: viewCentreY(), bottom: Math.min(maskH(), VB + 2 * MASK_MARGIN), W, H, version: mapVersion };
+      drawStatic();
+      drawShadows(azimuth, altitude);
+      drawTreeShade(azimuth, altitude);
+      drawTrees(azimuth);
+      maskSun = treeSun = sun;
+      exact = true;
+    } else if (sun !== maskSun) {
+      drawShadows(azimuth, altitude);
+      drawTreeShade(azimuth, altitude);
+      maskSun = sun;
     }
-    shadowCtx.globalCompositeOperation = 'source-in';
-    shadowCtx.fillStyle = P.shade;
-    shadowCtx.fillRect(0, 0, W, H);
+    // The crowns' lit side follows the sun. Redrawing them costs more than a
+    // frame, so it waits until the time has stopped being dragged.
+    if (sun !== treeSun && !touching()) { drawTrees(azimuth); treeSun = sun; }
+    clearTimeout(sharpTimer);
+    if (!exact) sharpTimer = setTimeout(() => { sharpen = true; drawMap(); sharpen = false; }, SHARP_MS);
 
+    // Beyond the map's edge is open water on three sides, so that is what shows there.
+    ctx.fillStyle = P.water;
+    ctx.fillRect(0, 0, W, VB);
     ctx.fillStyle = P.ground;
-    ctx.fillRect(0, 0, W, H);
-    ctx.drawImage(shadowCanvas, 0, 0, W, H);
-    drawWater();
-    drawRoads(left, right, south, north);
-    ctx.fillStyle = P.bldg;
-    for (const b of BLOCKS) {
-      if (b.x1 < left || b.x0 > right || b.y1 < south || b.y0 > north) continue;
-      tracePolygon(ctx, b.ring, 0, 0);
+    ctx.fillRect(px(X0), py(Y1), (X1 - X0) / zoom, (Y1 - Y0) / zoom);
+    const edge = py(Y1);
+    if (edge > 0) {
+      const far = 4 * NORTH_DEPTH_M; // further than any screen shows
+      ctx.beginPath();
+      for (const [a, b] of NORTH) {
+        ctx.moveTo(px(a), edge + 0.5);
+        ctx.lineTo(px(a - far), py(Y1 + far));
+        ctx.lineTo(px(b + far), py(Y1 + far));
+        ctx.lineTo(px(b), edge + 0.5);
+        ctx.closePath();
+      }
       ctx.fill();
     }
-    for (const b of BARS) if (b !== selected) drawDot(b, false);
-    drawDot(selected, true);
+    if (TREES && altitude > 0.3) { ctx.globalAlpha = TREE_SHADE_ALPHA; paint(treeShade, P.shade); ctx.globalAlpha = 1; }
+    paint(shadowMask, P.shade);
+    if (WATER.length) paint(waterMask, P.water);
+    if (BLOCKS.length || ROADS.length) paint(baseMask, P.bldg);
+    if (TREES) {
+      const [dark, mid, lit] = treeTones();
+      paint(treeDark, dark);
+      paint(treeMid, mid);
+      paint(treeLit, altitude > 0.3 ? lit : mid); // no lit side after sunset
+    }
+    drawDots();
+    drawLabel();
+  }
 
+  function paint(layer, colour) {
+    if (layer.colour !== colour) {
+      // Keeps each pixel's coverage and swaps its colour.
+      const g = layer.g;
+      g.globalCompositeOperation = 'source-in';
+      g.fillStyle = colour;
+      g.fillRect(0, 0, maskW(), mask.bottom);
+      g.globalCompositeOperation = 'source-over';
+      layer.colour = colour;
+    }
+    const [s, x, y] = maskPlace();
+    ctx.drawImage(layer.canvas, (-x / s) * dpr, (-y / s) * dpr, (W / s) * dpr, (VB / s) * dpr, 0, 0, W, VB);
+  }
+
+  // Buildings smaller than about a pixel are left out when zoomed far out.
+  const minArea = (z) => (z > 3 ? (0.6 * z) ** 2 : 0);
+
+  function drawShadows(azimuth, altitude) {
+    const g = shadowMask.g;
+    g.clearRect(0, 0, maskW(), maskH());
+    g.fillStyle = shadowMask.colour = P.shade;
+    if (altitude <= 0.3) { g.fillRect(0, 0, maskW(), maskH()); return; }
+    const perMetre = 1 / Math.tan((altitude * Math.PI) / 180);
+    const sx = -Math.sin((azimuth * Math.PI) / 180), sy = -Math.cos((azimuth * Math.PI) / 180);
+    const [left, south, right, north] = maskBox();
+    const reach = MAX_SHADOW_M + 10, [k, ox, oy] = maskTransform();
+    const smallest = minArea(mask.zoom), hulls = mask.zoom >= HULL_ZOOM;
+    // A path per building: one path for all of them would overlap itself
+    // everywhere, which is slow to fill. Far out, each shadow is one convex
+    // polygon, the building's hull swept along the sun's direction.
+    for (const b of query(BLOCK_GRID, left - reach, south - reach, right + reach, north + reach, found)) {
+      if (b.area < smallest) continue;
+      const length = Math.min(b.height * perMetre, MAX_SHADOW_M), ex = sx * length, ey = sy * length;
+      if (length * k < 0.5) continue; // hidden under the building itself
+      if (Math.max(b.x1, b.x1 + ex) < left || Math.min(b.x0, b.x0 + ex) > right || Math.max(b.y1, b.y1 + ey) < south || Math.min(b.y0, b.y0 + ey) > north) continue;
+      g.beginPath();
+      if (hulls) sweepHull(g, b.hull ||= hullOf(b.ring), ex, ey, k, ox, oy);
+      else sweepRing(g, b.ring, ex, ey, k, ox, oy);
+      g.fill();
+    }
+  }
+
+  // Edges the sun leaves the footprint through: their sweep is the shadow's outline.
+  const leaves = (r, q, ex, ey) => {
+    const n = r.length;
+    return (r[(q + 3) % n] - r[q + 1]) * ex - (r[(q + 2) % n] - r[q]) * ey > 0;
+  };
+  // Any footprint: the swept far-side edges plus the footprint moved to the
+  // shadow's tip, all wound the same way so overlaps add up under nonzero.
+  function sweepRing(g, r, ex, ey, k, ox, oy) {
+    const n = r.length;
+    for (let q = 0; q < n; q += 2) {
+      if (!leaves(r, q, ex, ey)) continue;
+      const ax = r[q], ay = r[q + 1], bx = r[(q + 2) % n], by = r[(q + 3) % n];
+      g.moveTo(ox + ax * k, oy - ay * k);
+      g.lineTo(ox + (ax + ex) * k, oy - (ay + ey) * k);
+      g.lineTo(ox + (bx + ex) * k, oy - (by + ey) * k);
+      g.lineTo(ox + bx * k, oy - by * k);
+      g.closePath();
+    }
+    traceRing(g, r, ex, ey, k, ox, oy);
+  }
+  // A convex hull swept along (ex, ey) is convex too: far-side edges move to the
+  // tip, near-side ones stay, and the two chains join where the sides switch.
+  function sweepHull(g, r, ex, ey, k, ox, oy) {
+    const n = r.length;
+    let first = true;
+    const to = (x, y) => { if (first) { g.moveTo(ox + x * k, oy - y * k); first = false; } else g.lineTo(ox + x * k, oy - y * k); };
+    for (let q = 0; q < n; q += 2) {
+      const before = leaves(r, (q - 2 + n) % n, ex, ey), after = leaves(r, q, ex, ey);
+      const x = r[q], y = r[q + 1];
+      if (before && after) to(x + ex, y + ey);
+      else if (!before && !after) to(x, y);
+      else if (after) { to(x, y); to(x + ex, y + ey); } else { to(x + ex, y + ey); to(x, y); }
+    }
+    g.closePath();
+  }
+
+  function drawStatic() {
+    const [left, south, right, north] = maskBox();
+    const [k, ox, oy] = maskTransform(), z = mask.zoom;
+    const w = waterMask.g;
+    w.clearRect(0, 0, maskW(), maskH());
+    w.fillStyle = waterMask.colour = P.water;
+    w.beginPath();
+    for (const p of WATER) {
+      if (p.x1 < left || p.x0 > right || p.y1 < south || p.y0 > north) continue;
+      for (const ring of p.rings) traceRing(w, ring, 0, 0, k, ox, oy);
+    }
+    w.fill('evenodd');
+
+    // Streets are translucent, so they stay visible in both sun and shade.
+    const g = baseMask.g;
+    g.clearRect(0, 0, maskW(), maskH());
+    g.lineCap = g.lineJoin = 'round';
+    g.strokeStyle = g.fillStyle = baseMask.colour = P.bldg;
+    const roads = query(ROAD_GRID, left, south, right, north, found).slice();
+    for (const width of ROAD_WIDTHS) {
+      const fade = width <= 3 ? clamp((FOOTPATHS_FADE[1] - z) / (FOOTPATHS_FADE[1] - FOOTPATHS_FADE[0]), 0, 1) : 1;
+      if (!fade) continue;
+      g.globalAlpha = 0.6 * fade;
+      g.lineWidth = Math.max(width * k, MIN_ROAD_PX[width] ?? 1);
+      g.beginPath();
+      for (const r of roads) {
+        if (r.width !== width) continue;
+        const l = r.line;
+        g.moveTo(ox + l[0] * k, oy - l[1] * k);
+        for (let q = 2; q < l.length; q += 2) g.lineTo(ox + l[q] * k, oy - l[q + 1] * k);
+      }
+      g.stroke();
+    }
+    g.globalAlpha = 1;
+    // Footprints go in small batches: one huge path is slow to fill.
+    const smallest = minArea(z);
+    let batch = 0;
+    g.beginPath();
+    for (const b of query(BLOCK_GRID, left, south, right, north, found)) {
+      if (b.area < smallest) continue;
+      traceRing(g, b.ring, 0, 0, k, ox, oy);
+      if (++batch % BATCH === 0) { g.fill(); g.beginPath(); }
+    }
+    g.fill();
+  }
+
+  // Greens mixed from the palette, so trees follow the day into the night.
+  const channels = (hex) => [1, 3, 5].map((q) => parseInt(hex.slice(q, q + 2), 16));
+  const mixHex = (a, b, t) => { const B = channels(b); return `#${channels(a).map((v, q) => Math.round(v + (B[q] - v) * t).toString(16).padStart(2, '0')).join('')}`; };
+  let tones = { key: '', value: [] };
+  function treeTones() {
+    const key = P.ground + P.shade + P.bldg;
+    if (tones.key !== key) {
+      const [r, g, b] = channels(P.ground), light = (0.3 * r + 0.59 * g + 0.11 * b) / 255;
+      const mid = mixHex(P.ground, TREE_GREEN, 0.2 + 0.47 * light); // fainter on dark ground
+      tones = { key, value: [mixHex(mid, P.shade, 0.26), mid, mixHex(mid, P.bldg, 0.3)] };
+    }
+    return tones.value;
+  }
+
+  const blank = (m) => { const g = m.g; g.globalCompositeOperation = 'source-over'; g.clearRect(0, 0, maskW(), maskH()); g.fillStyle = m.colour = '#000000'; return g; };
+
+  function drawTrees(azimuth) {
+    const dark = blank(treeDark), mid = blank(treeMid), lit = blank(treeLit);
+    if (!TREES) return;
+    const [left, south, right, north] = maskBox(), [k, ox, oy] = maskTransform(), z = mask.zoom, pad = 8;
+    if (z > TREE_TINT_ZOOM) {
+      // A flat tint: the piece of the ready-made picture that this mask covers.
+      const T = TREES, a = 1 / TINT_M_PER_PX;
+      // The piece of a picture (west edge x0, top edge at `top`) that this mask covers.
+      const stamp = (picture, x0, top) => mid.drawImage(picture, (left - x0) * a, (top - north) * a, (right - left) * a, (north - south) * a,
+        ox + left * k, oy - north * k, (right - left) * k, (north - south) * k);
+      if (T.tint && T.tint.ready) stamp(T.tint.canvas, T.x0, T.y0 + T.rows * T.cell);
+      if (northTint && northTint.ready && north > Y1) stamp(northTint.canvas, X0 - NORTH_SIDE_M, Y1 + NORTH_DEPTH_M);
+      return;
+    }
+    const ux = Math.sin((azimuth * Math.PI) / 180), uy = Math.cos((azimuth * Math.PI) / 180); // toward the sun
+    if (z > TREE_DETAIL_ZOOM) {
+      // Small crowns: three discs each, all rims first, so a cell is three fills.
+      treeCells(left - pad, south - pad, right + pad, north + pad, (c) => {
+        dark.beginPath(); mid.beginPath(); lit.beginPath();
+        for (let i = 0; i < c.n; i++) {
+          const r = c.r[i], X = ox + c.x[i] * k, Y = oy - c.y[i] * k, R = r * 1.05 * k;
+          dark.moveTo(X + R, Y); dark.arc(X, Y, R, 0, 7);
+          const mx = X + ux * r * 0.13 * k, my = Y - uy * r * 0.13 * k;
+          mid.moveTo(mx + R * 0.88, my); mid.arc(mx, my, R * 0.88, 0, 7);
+          const lx = X + ux * r * 0.38 * k, ly = Y - uy * r * 0.38 * k;
+          lit.moveTo(lx + R * 0.4, ly); lit.arc(lx, ly, R * 0.4, 0, 7);
+        }
+        dark.fill(); mid.fill(); lit.fill();
+      });
+    } else {
+      // Close up, north to south: each crown's rim is cut out of the bodies and
+      // lit patches behind it, so overlapping trees stay apart.
+      // Small crowns are drawn from every other point of their outline.
+      const outline = (g, shape, X, Y, R) => {
+        const step = R < 6 ? 4 : 2;
+        g.beginPath();
+        g.moveTo(X + shape[0] * R, Y - shape[1] * R);
+        for (let q = step; q < shape.length; q += step) g.lineTo(X + shape[q] * R, Y - shape[q + 1] * R);
+        g.closePath();
+      };
+      treeCells(left - pad, south - pad, right + pad, north + pad, (c) => {
+        for (let i = c.n - 1; i >= 0; i--) { // stored south to north within a cell
+          const r = c.r[i], X = ox + c.x[i] * k, Y = oy - c.y[i] * k, R = r * 1.05 * k, shape = TREE_SHAPES[c.shape[i]];
+          outline(dark, shape, X, Y, R); dark.fill();
+          for (const g of [mid, lit]) { g.globalCompositeOperation = 'destination-out'; outline(g, shape, X, Y, R); g.fill(); g.globalCompositeOperation = 'source-over'; }
+          outline(mid, shape, X + ux * r * 0.13 * k, Y - uy * r * 0.13 * k, R * 0.88); mid.fill();
+          outline(lit, TREE_SHAPES[(c.shape[i] + 7) % TREE_SHAPE_COUNT], X + ux * r * 0.38 * k, Y - uy * r * 0.38 * k, R * 0.4); lit.fill();
+        }
+      });
+    }
+    // Buildings stand above the trees.
+    for (const g of [dark, mid, lit]) {
+      g.globalCompositeOperation = 'destination-out';
+      let batch = 0;
+      g.beginPath();
+      for (const b of query(BLOCK_GRID, left, south, right, north, found)) {
+        traceRing(g, b.ring, 0, 0, k, ox, oy);
+        if (++batch % BATCH === 0) { g.fill(); g.beginPath(); }
+      }
+      g.fill();
+      g.globalCompositeOperation = 'source-over';
+    }
+  }
+
+  // Sun flecks: a tile of random dots, repeated across the shade and cut out of it.
+  let flecks = null;
+  function fleckPattern(g) {
+    if (flecks === null) {
+      flecks = false;
+      try {
+        const size = FLECK_TILE_M * FLECK_PX_PER_M, tile = document.createElement('canvas');
+        tile.width = tile.height = size;
+        const t = tile.getContext('2d');
+        for (let n = 0; n < 42; n++) {
+          const x = Math.random() * size, y = Math.random() * size, r = (0.75 + Math.random() * 0.85) * FLECK_PX_PER_M;
+          for (const dx of [-size, 0, size]) for (const dy of [-size, 0, size]) { t.beginPath(); t.arc(x + dx, y + dy, r, 0, 7); t.fill(); }
+        }
+        const pattern = g.createPattern(tile, 'repeat');
+        if (pattern && pattern.setTransform) flecks = pattern;
+      } catch { /* shade without flecks */ }
+    }
+    return flecks;
+  }
+
+  function drawTreeShade(azimuth, altitude) {
+    const g = blank(treeShade);
+    if (!TREES || altitude <= 0.3 || mask.zoom > TREE_TINT_ZOOM) return;
+    const perMetre = 1 / Math.tan((altitude * Math.PI) / 180);
+    const sx = -Math.sin((azimuth * Math.PI) / 180), sy = -Math.cos((azimuth * Math.PI) / 180);
+    const [left, south, right, north] = maskBox(), [k, ox, oy] = maskTransform();
+    // The crown hangs in the air, so its shade is the crown slid along the
+    // ground: one thick round-ended stroke. Crowns of a similar size share a
+    // stroke width, which keeps a cell to a handful of strokes.
+    g.lineCap = 'round';
+    g.strokeStyle = '#000000';
+    treeCells(left - TREE_SHADE_M, south - TREE_SHADE_M, right + TREE_SHADE_M, north + TREE_SHADE_M, (c) => {
+      for (let size = 0; size < TREE_SHADE_SIZES; size++) {
+        let any = false;
+        for (let i = 0; i < c.n; i++) {
+          const r = c.r[i];
+          if (Math.min(TREE_SHADE_SIZES - 1, Math.floor((r - 2) / 0.9)) !== size) continue;
+          if (!any) { g.beginPath(); g.lineWidth = 2 * (2.45 + size * 0.9) * k; any = true; }
+          const far = Math.min(clamp((r - 1.3) / 0.26, 4, 25) * perMetre, TREE_SHADE_M), near = far / 2;
+          g.moveTo(ox + (c.x[i] + sx * near) * k, oy - (c.y[i] + sy * near) * k);
+          g.lineTo(ox + (c.x[i] + sx * far) * k, oy - (c.y[i] + sy * far) * k);
+        }
+        if (any) g.stroke();
+      }
+    });
+    // Flecks are only worth their cost where they can be seen.
+    const pattern = mask.zoom <= TREE_FLECK_ZOOM ? fleckPattern(g) : null;
+    if (pattern) {
+      const s = k / FLECK_PX_PER_M;
+      pattern.setTransform(new DOMMatrix([s, 0, 0, s, ox, oy]));
+      g.globalCompositeOperation = 'destination-out';
+      g.fillStyle = pattern;
+      g.fillRect(0, 0, maskW(), maskH());
+      g.globalCompositeOperation = 'source-over';
+      g.fillStyle = '#000000';
+    }
+  }
+
+  function traceRing(g, r, ex, ey, k, ox, oy) {
+    g.moveTo(ox + (r[0] + ex) * k, oy - (r[1] + ey) * k);
+    for (let q = 2; q < r.length; q += 2) g.lineTo(ox + (r[q] + ex) * k, oy - (r[q + 1] + ey) * k);
+    g.closePath();
+  }
+
+  // Dots shrink as the map zooms out, so a dense area stays a scatter, not a blob.
+  const dotScale = () => clamp(Math.sqrt(DEFAULT_ZOOM / zoom), 0.42, 1);
+  function drawDots() {
+    const [left, south, right, north] = viewBox(VB);
+    const margin = 20 * zoom, s = dotScale();
+    const near = query(BAR_GRID, left - margin, south - margin, right + margin, north + margin, found);
+    // Sunny dots go on top, then the selected one.
+    for (const b of near) if (b !== selected && !isSunny(b, slot)) drawDot(b, s, false);
+    for (const b of near) if (b !== selected && isSunny(b, slot)) drawDot(b, s, true);
+    if (selected) drawDot(selected, Math.max(s, 0.8), isSunny(selected, slot), true);
+  }
+
+  function drawDot(b, s, sunny, isSelected = false) {
+    const X = px(b.x), Y = py(b.y);
+    ctx.beginPath();
+    ctx.arc(X, Y, (isSelected ? 10 : sunny ? 8 : 6) * s, 0, 7);
+    ctx.fillStyle = sunny ? P.sun : isOpen(b, slot) ? P.dot : '#FFFFFF';
+    ctx.fill();
+    ctx.lineWidth = Math.max((isSelected ? 3 : 2) * s, 1);
+    ctx.strokeStyle = '#FFFFFF';
+    ctx.stroke();
+  }
+
+  // Only while the selected dot is on the visible map, so it never points off screen.
+  function drawLabel() {
+    if (!selected) return;
     const dotX = px(selected.x), dotY = py(selected.y);
+    if (dotX < -10 || dotX > W + 10 || dotY < -10 || dotY > top + 10) return;
     ctx.font = '800 13px Nunito, system-ui';
     const labelW = ctx.measureText(selected.n).width + 16;
     const labelX = clamp(dotX - labelW / 2, 6, W - labelW - 6);
@@ -420,62 +1051,12 @@
     ctx.fillText(selected.n, labelX + labelW / 2, labelY + 12.5);
   }
 
-  function drawWater() {
-    ctx.fillStyle = P.water;
-    ctx.beginPath();
-    for (const rings of WATER) {
-      for (const ring of rings) {
-        ring.forEach((p, j) => { if (j) ctx.lineTo(px(p[0]), py(p[1])); else ctx.moveTo(px(p[0]), py(p[1])); });
-        ctx.closePath();
-      }
-    }
-    ctx.fill('evenodd');
-  }
-
-  // Translucent, so streets stay visible in both sun and shade.
-  function drawRoads(left, right, south, north) {
-    ctx.save();
-    ctx.lineCap = ctx.lineJoin = 'round';
-    ctx.strokeStyle = P.bldg;
-    ctx.globalAlpha = 0.6;
-    for (const width of ROAD_WIDTHS) {
-      ctx.lineWidth = Math.max(width / zoom, MIN_ROAD_PX[width]);
-      ctx.beginPath();
-      for (const r of ROADS) {
-        if (r.width !== width || r.x1 < left || r.x0 > right || r.y1 < south || r.y0 > north) continue;
-        r.line.forEach((p, j) => { if (j) ctx.lineTo(px(p[0]), py(p[1])); else ctx.moveTo(px(p[0]), py(p[1])); });
-      }
-      ctx.stroke();
-    }
-    ctx.restore();
-  }
-
-  function tracePolygon(target, ring, ex, ey) {
-    target.beginPath();
-    ring.forEach((p, j) => {
-      const X = px(p[0] + ex), Y = py(p[1] + ey);
-      if (j) target.lineTo(X, Y); else target.moveTo(X, Y);
-    });
-    target.closePath();
-  }
-
-  function drawDot(b, isSelected) {
-    const X = px(b.x), Y = py(b.y);
-    if (X < -20 || X > W + 20 || Y < -20 || Y > H + 20) return;
-    const sunny = isSunny(b, slot);
-    ctx.beginPath();
-    ctx.arc(X, Y, isSelected ? 10 : sunny ? 8 : 6, 0, 7);
-    ctx.fillStyle = sunny ? P.sun : isOpen(b, slot) ? P.dot : '#FFFFFF';
-    ctx.fill();
-    ctx.lineWidth = isSelected ? 3 : 2;
-    ctx.strokeStyle = '#FFFFFF';
-    ctx.stroke();
-  }
-
-  function rowHtml(b) {
+  function rowHtml(b, i) {
     const sky = skyRow(dateOf(doy));
     const next = nextSun(b, slot);
+    // Unknown hours count as open all day, so a time would claim the bar is open then.
     const note = hours(b) === null ? 'closed'
+      : next >= 0 && b.u ? 'hours unknown'
       : isSunny(b, slot) ? `until ${fmt(SLOTS[slot + sunnyRun(b, slot) - 1] + 30)}`
       : next >= 0 ? `from ${fmt(SLOTS[next])}` : 'no sun';
     const cells = SLOTS.map((_, j) => {
@@ -486,15 +1067,33 @@
       const last = j === N - 1 || !isSunny(b, j + 1) ? ' last' : '';
       return `<i class="sun${first}${last}${past}" style="--f:${sky[j] ?? 1}"></i>`;
     }).join('');
-    return `<div class="row${b === selected ? ' on' : ''}" data-id="${b.id}"><div class="title"><span>${esc(b.n)}</span><em>${note}</em></div><div class="strip">${cells}</div></div>`;
+    const place = i === undefined ? '' : ` data-i="${i}" style="top:${i * ROW_H}px"`;
+    return `<div class="row${b === selected ? ' on' : ''}"${place}><div class="title"><span>${esc(b.n)}</span><em>${note}</em></div><div class="strip">${cells}</div></div>`;
   }
-  function renderList() {
-    list.innerHTML = order.map(rowHtml).join('');
-    mini.innerHTML = rowHtml(selected);
+
+  // Only the rows in sight, plus a margin, exist; scrolling fills in the rest.
+  const EMPTY = '<div class="empty">No terraces in view</div>';
+  let drawnRows = [0, 0];
+  function renderRows(force) {
+    // The full page height, not the list's: the sheet can grow without a re-render.
+    const first = Math.floor(list.scrollTop / ROW_H), last = Math.ceil((list.scrollTop + H) / ROW_H);
+    if (!force && first >= drawnRows[0] && Math.min(last, order.length) <= drawnRows[1]) return;
+    const a = Math.max(0, first - ROW_MARGIN), b = Math.min(order.length, last + ROW_MARGIN);
+    drawnRows = [a, b];
+    let html = '';
+    for (let i = a; i < b; i++) html += rowHtml(order[i], i);
+    rows.innerHTML = order.length ? html : EMPTY;
+  }
+  function renderList(scrollTo) {
+    rows.style.height = `${order.length * ROW_H}px`;
+    if (scrollTo !== undefined) list.scrollTop = scrollTo;
+    renderRows(true);
+    mini.innerHTML = selected ? rowHtml(selected) : EMPTY;
   }
 
   function renderLabels() {
-    const count = BARS.filter((b) => isSunny(b, slot)).length;
+    let count = 0;
+    for (const b of inView) if (isSunny(b, slot)) count++;
     countLabel.textContent = `${count} in the sun`;
     pill.textContent = picking ? shortDate(dateOf(doy)) : fmt(SLOTS[slot]);
     dateButton.textContent = picking ? 'Done' : `${longDate(dateOf(doy))} ▾`;
@@ -595,8 +1194,57 @@
 
     drawMap();
     if (moving) raf = requestAnimationFrame(frame);
+    watchView(moving);
   }
   const requestFrame = () => { if (!raf) raf = requestAnimationFrame(frame); };
+
+  // The table follows the map once it comes to rest: after a pan, pinch, zoom
+  // or sheet drag has finished and SETTLE_MS have passed with nothing moving.
+  let settledView = '', lastView = '', settleTimer = 0;
+  const touching = () => pointers.size > 0 || !!sheetGesture || !!pillGesture;
+  function watchView(moving) {
+    const view = viewKey();
+    if (moving || touching() || view !== lastView) { clearTimeout(settleTimer); settleTimer = 0; }
+    lastView = view;
+    if (moving || touching() || view === settledView || settleTimer) return;
+    settleTimer = setTimeout(() => { settleTimer = 0; if (!touching()) viewSettled(); }, SETTLE_MS);
+  }
+
+  const barsInView = () => {
+    const [left, south, right, north] = viewBox(top);
+    return query(BAR_GRID, left, south, right, north);
+  };
+  function viewSettled() {
+    settledView = lastView = viewKey();
+    saveView();
+    if (top < MIN_VIEW_PX) return; // the map is hidden: keep the last set
+    const next = barsInView();
+    const ranking = rank(next);
+    inView = next;
+    renderLabels();
+    if (ranking.length === order.length && ranking.every((b, i) => b === order[i])) { revealPending(); return; }
+    // A selected row in sight stays where it is on screen; otherwise start from the top.
+    const at = selected && rowOf.has(selected) ? rowOf.get(selected) * ROW_H - list.scrollTop : -1;
+    setOrder(ranking);
+    let scrollTo = 0;
+    if (selected && rowOf.has(selected)) {
+      if (at >= 0 && at < list.clientHeight) scrollTo = rowOf.get(selected) * ROW_H - at;
+    } else {
+      // Moved without re-centring, so the full-map card and label stay on screen.
+      selected = order[0] ?? null;
+    }
+    renderList(scrollTo);
+    revealPending();
+    requestFrame();
+  }
+  // A dot tapped on the map scrolls the table to its row, once the row exists.
+  let reveal = null;
+  function revealPending() {
+    if (!reveal || !rowOf.has(reveal)) return;
+    list.scrollTop = rowOf.get(reveal) * ROW_H - 8;
+    reveal = null;
+    renderRows(false);
+  }
 
   function setSlot(next) {
     next = clamp(next, 0, N - 1);
@@ -611,22 +1259,25 @@
     if (next === doy) return;
     doy = next;
     syncDate();
-    order = ranked();
+    setOrder(rank(inView));
     renderLabels();
     renderList();
     requestFrame();
   }
   // Rows only re-sort on release, so they don't jump under a dragging finger.
   function settle() {
-    if (picking) { rest = doy; requestFrame(); return; }
-    order = ranked();
+    requestFrame(); // the trees catch up with the sun once the drag is over
+    if (picking) { rest = doy; return; }
+    setOrder(rank(inView));
     renderList();
   }
-  function selectBar(b) {
+  function selectBar(b, fromMap) {
     selected = b;
     cxTarget = clampCx(b.x);
     cyTarget = clampCy(b.y);
+    if (fromMap) reveal = b;
     renderList();
+    revealPending();
     requestFrame();
   }
   function setPicking(on) {
@@ -749,8 +1400,9 @@
     if (g.axis === 'x') settle();
     else if (g.axis === 'y' && g.scrolling && e.timeStamp - g.lastTime < 80) coast(g.velocity);
     else if (!g.axis && g.inTrack) { valueFromTrack(ratioIn(track, e, 0)); settle(); }
+    requestFrame();
   });
-  sheet.addEventListener('pointercancel', () => { sheetGesture = null; });
+  sheet.addEventListener('pointercancel', () => { sheetGesture = null; requestFrame(); });
 
   let pillGesture = null;
   pill.addEventListener('pointerdown', (e) => {
@@ -771,8 +1423,9 @@
   pill.addEventListener('pointerup', () => {
     if (pillGesture) { if (!pillGesture.axis) cycleSize(); else if (pillGesture.axis === 'x') settle(); }
     pillGesture = null;
+    requestFrame();
   });
-  pill.addEventListener('pointercancel', () => { pillGesture = null; });
+  pill.addEventListener('pointercancel', () => { pillGesture = null; requestFrame(); });
   pill.addEventListener('keydown', (e) => {
     if (e.key === 'ArrowLeft' || e.key === 'ArrowRight') {
       e.preventDefault();
@@ -795,12 +1448,13 @@
   list.addEventListener('click', (e) => {
     if (suppressRowTap) { suppressRowTap = false; return; }
     const row = e.target.closest('.row');
-    if (row) selectBar(BARS.find((b) => b.id === row.dataset.id));
+    if (row && order[row.dataset.i]) selectBar(order[row.dataset.i], false);
   });
+  list.addEventListener('scroll', () => renderRows(false), { passive: true });
 
   // Keeps the map point under (sx, sy) in place while the zoom changes.
   function zoomAround(sx, sy, next) {
-    next = clamp(next, MIN_ZOOM, MAX_ZOOM);
+    next = clamp(next, MIN_ZOOM, maxZoom);
     const mx = cx + (sx - W / 2) * zoom, my = cy + (viewCentreY() - sy) * zoom;
     zoom = zoomTarget = next;
     cx = cxTarget = clampCx(mx - (sx - W / 2) * next);
@@ -851,6 +1505,7 @@
     if (!pointers.has(e.pointerId)) return;
     const p = pointers.get(e.pointerId);
     pointers.delete(e.pointerId);
+    requestFrame();
     if (pinchGesture) {
       if (pointers.size < 2) pinchGesture = null;
       if (pointers.size === 1) startPan([...pointers.values()][0], true);
@@ -873,15 +1528,12 @@
     }
     lastTap = { time: now, x: p.x, y: p.y };
     let best = null, bestDist = 24 * 24;
-    for (const b of BARS) {
+    const mx = cx + (p.x - W / 2) * zoom, my = cy + (viewCentreY() - p.y) * zoom, reach = 24 * zoom;
+    for (const b of query(BAR_GRID, mx - reach, my - reach, mx + reach, my + reach)) {
       const q = (px(b.x) - p.x) ** 2 + (py(b.y) - p.y) ** 2;
       if (q < bestDist) { bestDist = q; best = b; }
     }
-    if (best) {
-      selectBar(best);
-      const row = list.children[order.indexOf(best)];
-      if (row) list.scrollTop = row.offsetTop - 8;
-    }
+    if (best) selectBar(best, true);
   };
   canvas.addEventListener('pointerup', endPointer);
   canvas.addEventListener('pointercancel', endPointer);
@@ -903,9 +1555,12 @@
     const h = bar.h[(date.getDay() + 6) % 7];
     if (!h) return 0;
     let total = 0;
-    SLOTS.forEach((minutes, j) => { if (h[0] <= minutes && minutes < h[1] && sample.s[bar.id][j] >= 0.5) total += 0.5 * sky[j]; });
+    SLOTS.forEach((minutes, j) => { if (h[0] <= minutes && minutes < h[1] && sample.s[bar.i][j] >= 0.5) total += 0.5 * sky[j]; });
     return total;
   }
+
+  // Bars with unknown hours would score every sunny hour, open or not, so they sit out.
+  const RANKABLE = BARS.filter((b) => !b.u);
 
   // Tallies end with the last day that has complete measurements.
   function tallyBoard() {
@@ -914,15 +1569,15 @@
     if (!MEASURED.has(isoDate(end))) return null;
     const jan1 = new Date(end.getFullYear(), 0, 1);
     const spans = { week: [addDays(end, -6), 7, 1], month: [addDays(end, -29), 30, 1], year: [jan1, daysBetween(jan1, end) + 1, 7] };
-    const scores = new Map(BARS.map((b) => [b.id, {}]));
+    const scores = new Map(RANKABLE.map((b) => [b.id, {}]));
     for (const key of RANGES) {
       const [first, days, bin] = spans[key];
-      for (const b of BARS) scores.get(b.id)[key] = { total: 0, cells: new Array(Math.ceil(days / bin)).fill(0) };
+      for (const b of RANKABLE) scores.get(b.id)[key] = { total: 0, cells: new Array(Math.ceil(days / bin)).fill(0) };
       for (let i = 0; i < days; i++) {
         const date = addDays(first, i), sky = MEASURED.get(isoDate(date));
         if (!sky) continue;
         const sample = sampleFor(date);
-        for (const b of BARS) {
+        for (const b of RANKABLE) {
           const hours = hoursOn(b, date, sample, sky), score = scores.get(b.id)[key];
           score.total += hours;
           score.cells[Math.floor(i / bin)] += hours;
@@ -947,12 +1602,12 @@
     const [axisStart, axisEnd] = app.querySelectorAll('.board-axis span');
     axisStart.textContent = shortDate(first);
     axisEnd.textContent = shortDate(tally.end);
-    const rows = BARS.map((b) => ({ name: b.n, ...tally.scores.get(b.id)[boardRange] })).filter((r) => r.total > 0)
-      .sort((a, b) => b.total - a.total || a.name.localeCompare(b.name));
-    const peak = Math.max(1e-6, ...rows.flatMap((r) => r.cells));
-    const empty = BARS.length - rows.length;
+    const rows = RANKABLE.map((b) => ({ name: b.n, ...tally.scores.get(b.id)[boardRange] })).filter((r) => r.total > 0)
+      .sort((a, b) => b.total - a.total || byName(a.name, b.name));
+    const peak = rows.reduce((m, r) => r.cells.reduce((m2, c) => Math.max(m2, c), m), 1e-6);
+    const empty = RANKABLE.length - rows.length, unknown = BARS.length - RANKABLE.length;
     boardList.innerHTML = rows.map((r, i) => `<div class="board-row"><span class="rank${i < 3 ? ' lead' : ''}">${i + 1}</span><div><div class="title"><span>${esc(r.name)}</span><em>${fmtHours(r.total)}</em></div><div class="cells">${r.cells.map((c) => (c > 0 ? `<i style="opacity:${(0.3 + (0.7 * c) / peak).toFixed(2)}"></i>` : '<i class="none"></i>')).join('')}</div></div></div>`).join('')
-      + `<div class="board-foot">${empty ? `${empty} bars had no open sun. ` : ''}Sunshine measured at Kumpula by FMI.</div>`;
+      + `<div class="board-foot">${empty ? `${empty} ${empty === 1 ? 'terrace' : 'terraces'} had no open sun. ` : ''}${unknown ? `${unknown} left out because their opening hours are unknown. ` : ''}Sunshine measured at Kumpula by FMI.</div>`;
   }
   function openBoard() { board.hidden = false; renderBoard(); }
   function setRange(key) { boardRange = key; boardList.scrollTop = 0; renderBoard(); }
@@ -979,7 +1634,7 @@
   function weatherChanged() {
     skyCache.clear();
     boardTally = null;
-    if (!sheetGesture && !pillGesture) order = ranked();
+    if (!sheetGesture && !pillGesture) setOrder(rank(inView));
     renderList();
     renderLabels();
     if (!board.hidden) renderBoard();
@@ -996,22 +1651,40 @@
     MAP_TOP = H - 12 - cardHeight();
     topTarget = wasFullMap ? MAP_TOP : wasFullTable ? 0 : ratio === null ? MID : clampTop(Math.round(ratio * H));
     top = topTarget;
-    for (const c of [canvas, shadowCanvas]) { c.width = W * dpr; c.height = H * dpr; }
+    // Zoomed fully out, the whole map fits above the sheet at its middle stop.
+    maxZoom = Math.max(5, (X1 - X0) / W, (Y1 - Y0) / MID) * 1.05;
+    zoom = zoomTarget = clamp(zoomTarget, MIN_ZOOM, maxZoom);
+    canvas.width = W * dpr;
+    canvas.height = H * dpr;
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-    shadowCtx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    for (const m of MASKS) {
+      m.canvas.width = maskW() * dpr;
+      m.canvas.height = maskH() * dpr;
+      m.g.setTransform(dpr, 0, 0, dpr, 0, 0);
+    }
+    mask = null;
     renderTrack();
-    cx = cxTarget = clampCx(selected.x);
-    cy = cyTarget = clampCy(selected.y);
+    cx = cxTarget = clampCx(cxTarget);
+    cy = cyTarget = clampCy(cyTarget);
     shapeSheet();
     drawMap();
+    requestFrame();
   }
 
   applyColours();
+  cxTarget = start.x;
+  cyTarget = start.y;
+  layout();
+  inView = barsInView();
+  setOrder(rank(inView));
+  selected = order[0] ?? null;
+  settledView = lastView = viewKey();
   renderLabels();
   renderList();
-  layout();
+  drawMap();
   new ResizeObserver(() => { if (app.clientWidth !== W || app.clientHeight !== H) layout(); }).observe(app);
   if (document.fonts && document.fonts.ready) document.fonts.ready.then(drawMap);
+  requestAnimationFrame(() => setTimeout(() => loadMap().then(loadTrees), 0));
 
   (function listenForSunshine() {
     if (!window.Shiny || !window.Shiny.addCustomMessageHandler) { setTimeout(listenForSunshine, 50); return; }

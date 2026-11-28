@@ -13,10 +13,13 @@ test = "pytest tests/"
 download = "python -m src.preprocessing.download_3d_model"
 download_mesh = "python -m src.preprocessing.download_mesh_tiles"
 parse = "python -m src.preprocessing.parse_citygml"
+area = "python -m src.core.area"
+venues = "python -m src.preprocessing.fetch_venues"
 fetch_polygons = "python -m src.preprocessing.fetch_terrace_polygons"
 shadows = "python -m src.preprocessing.compute_shadows"
 blocks = "python -m src.preprocessing.build_city_blocks"
 basemap = "python -m src.preprocessing.fetch_map_base"
+trees = "python -m src.preprocessing.fetch_trees"
 sunshine = "python -m src.preprocessing.update_sunshine"
 
 [dependencies]

@@ -10,14 +10,19 @@ deploys directly from this GitHub repo and builds the Python environment from
   pinned to versions validated on **Python 3.12** (Connect Cloud's build).
   geopandas reads the GeoJSON via `pyogrio` (GDAL bundled in its wheels), so no
   system libraries are needed.
-- **`src/app/app.py`** — the Shiny entry point (`app = App(app_ui, None, static_assets=WWW)`).
+- **`src/app/app.py`** — the Shiny entry point. At startup it writes the map
+  geometry and the trees to `src/app/www/terracer-map.json` and
+  `terracer-trees.json` (gitignored), which the page fetches after first
+  paint. If the app folder is read-only it uses a temp folder instead.
 - **`src/app/www/`** — the page's script and stylesheet.
-- **`data/`** — the small precomputed inputs the app loads at startup
+- **`data/`** — the precomputed inputs the app loads at startup
   (`terraces.geojson`, `processed/city_blocks.parquet`,
   `processed/map_roads.parquet`, `processed/map_water.parquet`,
-  `shadows/terrace_shadows.parquet`, `shadows/terrace_points.parquet`, ~0.3 MB
-  total). `data/raw/` (the multi-GB
-  3D mesh) is **gitignored** and only used by the offline pipeline.
+  `processed/map_trees.parquet`, `shadows/terrace_shadows.parquet`,
+  `shadows/terrace_points.parquet`, about 2.1 MB in total). The page itself is
+  about 360 kB, plus a 520 kB map file and a 400 kB tree file.
+  `data/raw/` (the 3D mesh, about 27 GB) is **gitignored** and only used by the
+  offline pipeline.
 
 `pixi` and the preprocessing pipeline (`src/preprocessing/`, `src/core/`,
 `trimesh`, `rtree`, …) are **development/offline only** — they are not part of
@@ -38,20 +43,25 @@ content item (or enabling auto-republish).
 ## Regenerating the data (offline, not needed to deploy)
 
 The sun/shade table is precomputed for **2026, half-hourly 08:00–23:00** on a
-biweekly date grid:
+biweekly date grid. After changing the venue list, run the steps in this order:
 
 ```bash
-pixi run shadows          # writes data/shadows/terrace_shadows.parquet
-```
-
-The map's building footprints come from the city WFS, with heights measured
-from the 3D mesh:
-
-```bash
-pixi run blocks           # writes data/processed/city_blocks.parquet
-pixi run basemap          # writes data/processed/map_roads.parquet + map_water.parquet
+pixi run venues           # OpenStreetMap venues into data/terraces.geojson (curated rows are kept)
+pixi run fetch_polygons   # city terrace permits into data/terrace_polygons.geojson
+pixi run download_mesh --insecure   # 3D mesh archives around the venues (about 16 GB of downloads)
+pixi run blocks           # data/processed/city_blocks.parquet: footprints with heights
+pixi run basemap          # data/processed/map_roads.parquet + map_water.parquet
+pixi run trees            # data/processed/map_trees.parquet: a position and crown radius per tree
+pixi run shadows          # data/shadows/*.parquet, about 4 minutes, under 12 GB of memory
 pixi run sunshine         # adds finished days to data/weather/sunshine.csv
 ```
+
+`shadows` prints the venues that read as sunny or shaded nearly all year.
+Those are usually a map point in the wrong place, so check them.
+
+The city only serves terrace permits that are valid today. Run `venues` and
+`fetch_polygons` again once the summer permits return in April: both keep what
+is already on disk and add the new ones.
 
 ## Local check against the deploy environment
 

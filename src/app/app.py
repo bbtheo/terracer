@@ -1,4 +1,4 @@
-"""Terracer — Shiny for Python app: are Helsinki (Kallio) bar terraces in sun?
+"""Terracer — Shiny for Python app: are Helsinki bar terraces in sun?
 
 Run via:  shiny run src/app/app.py   (pixi run app)
 
@@ -10,7 +10,9 @@ for the server. This module defines the module-level `app` the pixi task expects
 from __future__ import annotations
 
 import hashlib
+import os
 import sys
+import tempfile
 from pathlib import Path
 
 import asyncio
@@ -27,10 +29,41 @@ WWW = Path(__file__).resolve().parent / "www"
 FONT_URL = "https://fonts.googleapis.com/css2?family=Nunito:wght@600;700;800&display=swap"
 
 
-def _asset(name: str) -> str:
+def _asset(name: str, folder: Path = WWW) -> str:
     """URL for a static file, versioned so a redeploy is never served stale."""
-    digest = hashlib.md5((WWW / name).read_bytes()).hexdigest()[:8]
+    digest = hashlib.md5((folder / name).read_bytes()).hexdigest()[:8]
     return f"{name}?v={digest}"
+
+
+MAP_FILE = "terracer-map.json"
+TREES_FILE = "terracer-trees.json"
+
+
+def _write_generated(files: dict[str, str]) -> tuple[dict[str, str], dict[str, Path]]:
+    """Write generated static files and return their URLs and the mounts.
+
+    They are generated at startup because the host resets runtime-written files
+    on deploy. The page fetches them after first paint, so the table never waits
+    on them.
+    """
+    try:
+        for name, text in files.items():
+            path = WWW / name
+            if not path.exists() or path.read_text(encoding="utf-8") != text:
+                # Written aside and moved into place, so a second worker never serves half a file.
+                partial = path.with_suffix(f".{os.getpid()}.tmp")
+                partial.write_text(text, encoding="utf-8")
+                os.replace(partial, path)
+        return {name: _asset(name) for name in files}, {"/": WWW}
+    except OSError:  # a read-only app folder: serve them from a temporary one
+        folder = Path(tempfile.mkdtemp(prefix="terracer-"))
+        for name, text in files.items():
+            (folder / name).write_text(text, encoding="utf-8")
+        return {name: "generated/" + _asset(name, folder) for name in files}, {"/generated": folder, "/": WWW}
+
+
+URLS, STATIC = _write_generated({MAP_FILE: D.map_json(), TREES_FILE: D.trees_json()})
+MAP_URL, TREES_URL = URLS[MAP_FILE], URLS[TREES_FILE]
 
 
 app_ui = ui.TagList(
@@ -44,7 +77,7 @@ app_ui = ui.TagList(
         ui.tags.link(rel="stylesheet", href=_asset("terracer.css")),
     ),
     ui.div(id="app"),
-    ui.tags.script(ui.HTML(D.payload_json()), id="terracer-data", type="application/json"),
+    ui.tags.script(ui.HTML(D.payload_json()), id="terracer-data", type="application/json", data_map=MAP_URL, data_trees=TREES_URL),
     ui.tags.script(src=_asset("terracer.js")),
 )
 
@@ -75,4 +108,4 @@ def server(input, output, session):
             await session.send_custom_message("terracer-sunshine", days)
 
 
-app = App(app_ui, server, static_assets=WWW)
+app = App(app_ui, server, static_assets=STATIC)

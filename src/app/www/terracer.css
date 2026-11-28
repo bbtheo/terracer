@@ -131,7 +131,11 @@ html, body { height: 100%; margin: 0; background: #15151a; overscroll-behavior: 
 .wrap { flex: 1; position: relative; min-height: 0; }
 .list { position: absolute; inset: 0; overflow-y: auto; overscroll-behavior: contain; scrollbar-width: none; padding-bottom: calc(10px + env(safe-area-inset-bottom)); }
 .list::-webkit-scrollbar { display: none; }
+.rows { position: relative; }
 .row { padding: 7px 16px; cursor: pointer; }
+/* Fixed height so only the rows in sight need to exist (ROW_H in terracer.js) */
+.list .row { position: absolute; left: 0; right: 0; height: 48px; }
+.empty { padding: 7px 16px; font-size: 13px; font-weight: 700; color: var(--mut); }
 .row.on { background: linear-gradient(var(--row), var(--row)) 8px 0 / calc(100% - 16px) 100% no-repeat; }
 .mini .row { padding: 6px 16px; cursor: default; }
 .mini .row.on { background: none; }

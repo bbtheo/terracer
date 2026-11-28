@@ -1,0 +1,4 @@
+# Written by app.py at startup from the data files.
+terracer-map.json
+terracer-trees.json
+terracer-*.tmp

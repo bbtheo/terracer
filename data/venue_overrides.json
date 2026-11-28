@@ -1,0 +1,31 @@
+{
+  "exclude": [
+    {"osm_id": "node/11701376610", "name": "Tawook Lab", "reason": "inside a shopping centre"},
+    {"osm_id": "node/1985595324", "name": "Roberts Coffee Citykäytävä", "reason": "inside an indoor passage"},
+    {"osm_id": "node/4692013487", "name": "Kiska", "reason": "sample point lands on a roof; terrace location unknown"},
+    {"osm_id": "node/12860885079", "name": "Meli Cafe & Bakery", "reason": "closed"}
+  ],
+  "include": [
+    {"osm_id": "way/81295334", "name": "Ravintola Lippa", "reason": "summer terrace on Mustikkamaa, asked for by name"},
+    {"osm_id": "node/430391387", "name": "Töölö Sports Bar", "reason": "has a terrace, asked for by name"},
+    {"osm_id": "way/34714712", "name": "Rogue Rouge", "reason": "courtyard terrace on Tervasaari, asked for by name"}
+  ],
+  "terrace_points": [
+    {"id": "green_hippo_cafe", "lat": 60.161764, "lon": 24.940168, "note": "under the cafe's parasols on the square, as seen in the city's 2024 aerial photo"},
+    {"id": "room_blvd", "lat": 60.163941, "lon": 24.936131, "note": "out from under the north-facing overhang, 5 m from the facade"},
+    {"id": "la_torrefazione_node_5648878021", "lat": 60.170432, "lon": 24.936105, "note": "beside the awning and tables on the square's north side, as in the 2024 aerial photo"},
+    {"id": "palapizzeria_izza_by_sardough", "lat": 60.182203, "lon": 24.95204, "note": "in the courtyard, where the 2024 aerial photo shows the seating"},
+    {"id": "pub_ikkuna", "lat": 60.169806, "lon": 24.934057, "note": "on the square side; the nearest wall faces the wrong way"},
+    {"id": "cafelito", "lat": 60.182904, "lon": 24.957357, "note": "at the street corner by the entrance"},
+    {"id": "henrys_music_bar", "lat": 60.169608, "lon": 24.935917, "note": "by the large terrace west of the building, as in the 2024 aerial photo"},
+    {"id": "uunisaari", "lat": 60.153039, "lon": 24.95264, "note": "between the building and the white tents, as in the 2024 aerial photo"},
+    {"id": "konttiravintola_morton", "lat": 60.16287, "lon": 24.922448, "note": "among the containers, where the 2024 aerial photo shows the parasols"},
+    {"id": "ravintola_lippa", "lat": 60.179616, "lon": 24.995485, "note": "the open ground east of the pavilion; the nearest wall faces the woods"}
+  ],
+  "terrace_outlines": [
+    {"id": "rogue_rouge", "outline": [ [ 60.173714, 24.968444 ], [ 60.173731, 24.968555 ], [ 60.173648, 24.96861 ], [ 60.173623, 24.968473 ] ], "note": "the wooden deck north-west of the building, traced on the city's 2026 aerial photo"},
+    {"id": "pressapari", "outline": [ [ 60.184969, 24.943195 ], [ 60.184945, 24.94328 ], [ 60.184912, 24.94324 ], [ 60.184936, 24.943156 ] ], "note": "the fenced deck at the building's south-east end, traced on the city's 2024 aerial photo"},
+    {"id": "faro_channelside_bar_restaurant", "outline": [ [ 60.161602, 24.912364 ], [ 60.16161, 24.912548 ], [ 60.161539, 24.912561 ], [ 60.161528, 24.912384 ] ], "note": "the deck west of the building, traced on the city's 2024 aerial photo"},
+    {"id": "sinisen_huvilan_kahvila", "outline": [ [ 60.181445, 24.93693 ], [ 60.181436, 24.937056 ], [ 60.181338, 24.93712 ], [ 60.181329, 24.937021 ], [ 60.181382, 24.936948 ] ], "note": "the yard between the small hut and the villa, where the terrace is, per the user; traced on the city's 2024 aerial photo"}
+  ]
+}
