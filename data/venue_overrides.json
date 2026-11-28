@@ -19,13 +19,13 @@
     {"id": "cafelito", "lat": 60.182904, "lon": 24.957357, "note": "at the street corner by the entrance"},
     {"id": "henrys_music_bar", "lat": 60.169608, "lon": 24.935917, "note": "by the large terrace west of the building, as in the 2024 aerial photo"},
     {"id": "uunisaari", "lat": 60.153039, "lon": 24.95264, "note": "between the building and the white tents, as in the 2024 aerial photo"},
-    {"id": "konttiravintola_morton", "lat": 60.16287, "lon": 24.922448, "note": "among the containers, where the 2024 aerial photo shows the parasols"},
-    {"id": "ravintola_lippa", "lat": 60.179616, "lon": 24.995485, "note": "the open ground east of the pavilion; the nearest wall faces the woods"}
+    {"id": "konttiravintola_morton", "lat": 60.16287, "lon": 24.922448, "note": "among the containers, where the 2024 aerial photo shows the parasols"}
   ],
   "terrace_outlines": [
     {"id": "rogue_rouge", "outline": [ [ 60.173714, 24.968444 ], [ 60.173731, 24.968555 ], [ 60.173648, 24.96861 ], [ 60.173623, 24.968473 ] ], "note": "the wooden deck north-west of the building, traced on the city's 2026 aerial photo"},
     {"id": "pressapari", "outline": [ [ 60.184969, 24.943195 ], [ 60.184945, 24.94328 ], [ 60.184912, 24.94324 ], [ 60.184936, 24.943156 ] ], "note": "the fenced deck at the building's south-east end, traced on the city's 2024 aerial photo"},
     {"id": "faro_channelside_bar_restaurant", "outline": [ [ 60.161602, 24.912364 ], [ 60.16161, 24.912548 ], [ 60.161539, 24.912561 ], [ 60.161528, 24.912384 ] ], "note": "the deck west of the building, traced on the city's 2024 aerial photo"},
-    {"id": "sinisen_huvilan_kahvila", "outline": [ [ 60.181445, 24.93693 ], [ 60.181436, 24.937056 ], [ 60.181338, 24.93712 ], [ 60.181329, 24.937021 ], [ 60.181382, 24.936948 ] ], "note": "the yard between the small hut and the villa, where the terrace is, per the user; traced on the city's 2024 aerial photo"}
+    {"id": "sinisen_huvilan_kahvila", "outline": [ [ 60.181445, 24.93693 ], [ 60.181436, 24.937056 ], [ 60.181338, 24.93712 ], [ 60.181329, 24.937021 ], [ 60.181382, 24.936948 ] ], "note": "the yard between the small hut and the villa, where the terrace is, per the user; traced on the city's 2024 aerial photo"},
+    {"id": "ravintola_lippa", "outline": [ [ 60.179572, 24.995223 ], [ 60.179596, 24.995416 ], [ 60.179541, 24.995447 ], [ 60.179515, 24.99525 ] ], "note": "south of the pavilion, where the terrace is, per the user; traced on the city's 2024 aerial photo"}
   ]
 }
