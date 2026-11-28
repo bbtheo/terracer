@@ -741,6 +741,16 @@
     drawLabel();
   }
 
+  // drawImage for a source rectangle that may reach past the picture's edge.
+  // Only the part inside is drawn. Asked for more, Safari stretches the edge
+  // pixels across the rest, which smeared the trees into stripes.
+  function drawPart(g, picture, sx, sy, sw, sh, dx, dy, dw, dh) {
+    const x0 = Math.max(sx, 0), y0 = Math.max(sy, 0), x1 = Math.min(sx + sw, picture.width), y1 = Math.min(sy + sh, picture.height);
+    if (x1 <= x0 || y1 <= y0 || sw <= 0 || sh <= 0) return;
+    const kx = dw / sw, ky = dh / sh;
+    g.drawImage(picture, x0, y0, x1 - x0, y1 - y0, dx + (x0 - sx) * kx, dy + (y0 - sy) * ky, (x1 - x0) * kx, (y1 - y0) * ky);
+  }
+
   function paint(layer, colour) {
     if (layer.colour !== colour) {
       // Keeps each pixel's coverage and swaps its colour.
@@ -752,7 +762,7 @@
       layer.colour = colour;
     }
     const [s, x, y] = maskPlace();
-    ctx.drawImage(layer.canvas, (-x / s) * dpr, (-y / s) * dpr, (W / s) * dpr, (VB / s) * dpr, 0, 0, W, VB);
+    drawPart(ctx, layer.canvas, (-x / s) * dpr, (-y / s) * dpr, (W / s) * dpr, (VB / s) * dpr, 0, 0, W, VB);
   }
 
   // Buildings smaller than about a pixel are left out when zoomed far out.
@@ -889,7 +899,7 @@
       // A flat tint: the piece of the ready-made picture that this mask covers.
       const T = TREES, a = 1 / TINT_M_PER_PX;
       // The piece of a picture (west edge x0, top edge at `top`) that this mask covers.
-      const stamp = (picture, x0, top) => mid.drawImage(picture, (left - x0) * a, (top - north) * a, (right - left) * a, (north - south) * a,
+      const stamp = (picture, x0, top) => drawPart(mid, picture, (left - x0) * a, (top - north) * a, (right - left) * a, (north - south) * a,
         ox + left * k, oy - north * k, (right - left) * k, (north - south) * k);
       if (T.tint && T.tint.ready) stamp(T.tint.canvas, T.x0, T.y0 + T.rows * T.cell);
       if (northTint && northTint.ready && north > Y1) stamp(northTint.canvas, X0 - NORTH_SIDE_M, Y1 + NORTH_DEPTH_M);
