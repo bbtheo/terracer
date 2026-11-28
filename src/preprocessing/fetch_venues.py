@@ -31,6 +31,7 @@ for as long as its OSM id is unchanged.
 from __future__ import annotations
 
 import argparse
+import datetime as dt
 import difflib
 import json
 import pathlib
@@ -125,8 +126,30 @@ def overpass_query(
     )
 
 
+# A mirror this far behind the newest OpenStreetMap data is passed over while
+# another mirror can still answer.
+FRESH_WITHIN = dt.timedelta(days=2)
+
+
+def _data_time(payload: dict) -> dt.datetime | None:
+    stamp = (payload.get("osm3s") or {}).get("timestamp_osm_base")
+    try:
+        return dt.datetime.fromisoformat(stamp.replace("Z", "+00:00"))
+    except (AttributeError, ValueError):
+        return None
+
+
 def fetch_overpass(query: str) -> dict:
+    """The answer of the first mirror whose data is current.
+
+    Mirrors hold different snapshots of OpenStreetMap, and one can lag by
+    months: venues then vanish and old names come back without any error. So
+    each answer's data time is read, a stale one is kept only as a last resort,
+    and the time of the data used is printed.
+    """
     errors = []
+    stale: tuple[dt.datetime, str, dict] | None = None
+    now = dt.datetime.now(dt.timezone.utc)
     headers = {"User-Agent": USER_AGENT}
     with httpx.Client(timeout=180.0, follow_redirects=True, headers=headers) as client:
         for endpoint in OVERPASS_ENDPOINTS:
@@ -142,8 +165,17 @@ def fetch_overpass(query: str) -> dict:
             if "remark" in payload and "error" in str(payload["remark"]).lower():
                 errors.append(f"{endpoint}: {payload['remark']}")
                 continue
-            print(f"Fetched {len(payload.get('elements', []))} elements from {endpoint}")
-            return payload
+            when = _data_time(payload)
+            if when is not None and now - when <= FRESH_WITHIN:
+                print(f"Fetched {len(payload.get('elements', []))} elements from {endpoint}, data as of {when:%Y-%m-%d %H:%M} UTC")
+                return payload
+            print(f"{endpoint} answered with data as of {when:%Y-%m-%d} (stale), trying the next" if when else f"{endpoint} gave no data time, trying the next")
+            if when is not None and (stale is None or when > stale[0]):
+                stale = (when, endpoint, payload)
+    if stale is not None:
+        when, endpoint, payload = stale
+        print(f"WARNING: no mirror has current data. Using {endpoint}, data as of {when:%Y-%m-%d}: venues added or renamed since then are missing.")
+        return payload
     raise RuntimeError("Every Overpass endpoint failed:\n  " + "\n  ".join(errors))
 
 

@@ -2,7 +2,7 @@
 
 Which terraces in downtown Helsinki are in the sun, and for how long? Pick a date and time, and Terracer draws the shadows on a map. The table under the map lists the terraces in view, each with a strip showing when it gets sun while the place is open. Move or zoom the map to change neighbourhood.
 
-It covers 309 venues on the downtown peninsula, in Kallio and on Suomenlinna: 43 hand-checked Kallio bars, plus the bars, pubs, restaurants and cafes that OpenStreetMap tags with outdoor seating or that hold a city terrace permit, and a few added by hand.
+It covers 307 venues on the downtown peninsula, in Kallio and on Suomenlinna: 43 hand-checked Kallio bars, plus the bars, pubs, restaurants and cafes that OpenStreetMap tags with outdoor seating or that hold a city terrace permit, and a few added by hand.
 
 <table>
   <tr>

@@ -590,3 +590,31 @@ def test_overrides_read_points_outlines_and_lists(tmp_path):
     assert overrides.excluded_osm_ids == {"node/1"} and overrides.included_osm_ids == {"way/2"}
     assert overrides.terrace_points == {"a": (24.9, 60.1)}
     assert overrides.terrace_outlines == {"b": [(24.9, 60.1), (24.91, 60.1), (24.9, 60.11)]}  # (lon, lat)
+
+
+def test_a_stale_mirror_is_passed_over(monkeypatch):
+    import datetime as dt
+
+    now = dt.datetime.now(dt.timezone.utc)
+    answers = {
+        fv.OVERPASS_ENDPOINTS[0]: {"osm3s": {"timestamp_osm_base": (now - dt.timedelta(days=90)).strftime("%Y-%m-%dT%H:%M:%SZ")}, "elements": [{"id": 1}]},
+        fv.OVERPASS_ENDPOINTS[1]: {"osm3s": {"timestamp_osm_base": (now - dt.timedelta(hours=3)).strftime("%Y-%m-%dT%H:%M:%SZ")}, "elements": [{"id": 1}, {"id": 2}]},
+    }
+
+    class Reply:
+        def __init__(self, payload): self.payload = payload
+        def raise_for_status(self): pass
+        def json(self): return self.payload
+
+    class Client:
+        def __init__(self, **_): pass
+        def __enter__(self): return self
+        def __exit__(self, *_): return False
+        def post(self, endpoint, data): return Reply(answers[endpoint])
+
+    monkeypatch.setattr(fv.httpx, "Client", Client)
+    assert len(fv.fetch_overpass("query")["elements"]) == 2  # the current mirror, not the first one
+    # With only stale mirrors left, the newest of them is still better than nothing.
+    answers[fv.OVERPASS_ENDPOINTS[1]] = answers[fv.OVERPASS_ENDPOINTS[0]]
+    answers[fv.OVERPASS_ENDPOINTS[2]] = {"osm3s": {"timestamp_osm_base": (now - dt.timedelta(days=30)).strftime("%Y-%m-%dT%H:%M:%SZ")}, "elements": [{"id": 1}, {"id": 2}, {"id": 3}]}
+    assert len(fv.fetch_overpass("query")["elements"]) == 3
