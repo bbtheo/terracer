@@ -171,3 +171,37 @@ html, body { height: 100%; margin: 0; background: #15151a; overscroll-behavior: 
 }
 .locate-note[hidden] { display: none; }
 
+/* Wide windows: the map edge to edge, the list as a floating card on the left
+   (LIST_ROOM in terracer.js) and the time on a bar along the bottom of the map. */
+.timebar, .in-view { display: none; }
+#app.wide { max-width: none; }
+#app.wide .sheet {
+  top: 16px; bottom: 16px; left: 16px; right: auto; width: 400px; overflow: hidden;
+  border-radius: 24px; box-shadow: 0 8px 32px #2b1f6633;
+}
+#app.wide .hrow { height: auto; padding: 18px 16px 8px; }
+#app.wide .count { font-size: 20px; font-weight: 800; }
+#app.wide .in-view { display: inline; font-size: 13px; font-weight: 700; color: var(--mut); }
+#app.wide .column, #app.wide .mini { display: none; }
+#app.wide .row:hover:not(.on) { background: linear-gradient(var(--line), var(--line)) 8px 0 / calc(100% - 16px) 100% no-repeat; }
+#app.wide .timebar {
+  display: block; position: absolute; z-index: 2; bottom: 16px;
+  left: calc(432px + max(0px, (100% - 1208px) / 2)); width: min(760px, calc(100% - 448px));
+  padding: 26px 24px 12px; border-radius: 24px; background: var(--sheet); box-shadow: 0 8px 32px #2b1f6633;
+}
+#app.wide .timebar .track-wrap { padding: 0; }
+#app.wide .pill { top: -18px; }
+#app.wide .timebar .track:not(.year) { height: 24px; border-top: 4px solid var(--slot); border-radius: 2px; }
+.tb-head { display: flex; justify-content: space-between; align-items: center; min-height: 26px; margin-bottom: 6px; }
+.tb-hint { font-size: 12.5px; font-weight: 700; color: var(--mut); }
+#app.wide .stats {
+  right: 16px; top: 70px; z-index: 1; opacity: 1; pointer-events: auto;
+  background: var(--sheet); box-shadow: 0 2px 8px #2b1f6626;
+}
+#app.wide .locate { right: 16px; top: 16px; width: 44px; height: 44px; border-radius: 22px; }
+#app.wide .locate-note { right: 70px; top: 25px; }
+#app.wide .credit { left: 432px; top: 8px; }
+#app.wide .board {
+  inset: 16px auto 16px 16px; width: 400px; padding-top: 0; overflow: hidden;
+  border-radius: 24px; box-shadow: 0 8px 32px #2b1f6633;
+}

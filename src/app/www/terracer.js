@@ -416,12 +416,13 @@
           <button class="today" aria-label="Go back to today">Today</button>
           <span class="no-forecast" hidden>no forecast yet</span>
         </div>
-        <span class="count"></span>
+        <span class="count"></span><span class="in-view">in this view</span>
       </div>
       <div class="track-wrap"><div class="track"></div></div>
       <div class="mini"></div>
       <div class="wrap"><div class="list"><div class="rows"></div></div></div>
     </div>
+    <div class="timebar"><div class="tb-head"><span class="tb-hint">Drag the pill, or use ← → keys</span></div></div>
     <div class="board" hidden>
       <button class="board-close round" aria-label="Back to the table"><svg width="18" height="18" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M3.5 3.5l9 9M12.5 3.5l-9 9"/></svg></button>
       <div class="board-head"><h2>Sunniest terraces</h2><div class="board-sub"></div></div>
@@ -435,6 +436,7 @@
   const dateButton = $('.date'), todayButton = $('.today'), hrow = $('.hrow'), countLabel = $('.count');
   const statsButton = $('.stats'), noForecastNote = $('.no-forecast');
   const locateButton = $('.locate'), locateNote = $('.locate-note');
+  const timebar = $('.timebar'), tbHead = $('.tb-head'), dateButtons = $('.date-buttons'), trackWrap = $('.track-wrap');
   const board = $('.board'), rangeBox = $('.range'), rangePill = $('.range-pill'), rangeStops = $('.range-stops'), boardList = $('.board-list');
   const ctx = canvas.getContext('2d');
   // The map is painted from three layers, so colours can ease every frame
@@ -476,6 +478,12 @@
   const MINI_H = 50;
   const FULL_TABLE_PAD = 74; // keeps the pill clear of the round button
 
+  // Wide windows: the map edge to edge, the list as a floating card on the
+  // left and the time on a bar along the bottom of the map.
+  const WIDE = matchMedia('(min-width: 900px) and (min-height: 560px)');
+  const LIST_ROOM = 432; // card width plus its margins, keep in step with terracer.css
+  const TIMEBAR_ROOM = 112;
+  let wide = null;
   let W = 0, H = 0, MID = 0, MAP_TOP = 0, maxZoom = 5;
   let doy = TODAY, slot = NOW_SLOT, picking = false;
   let rest = doy, lensCentre = doy;
@@ -602,11 +610,12 @@
   let zoom = start.zoom, zoomTarget = start.zoom;
 
   const cardHeight = () => (picking ? 50 + 52 : 44 + 20) + MINI_H + 4;
-  const viewCentreY = () => top / 2 + 8;
+  const viewCentreY = () => (wide ? (H - TIMEBAR_ROOM) / 2 : top / 2 + 8);
+  const viewCentreX = () => (wide ? (LIST_ROOM + W) / 2 : W / 2);
   const visibleBottom = () => (top >= MAP_TOP - 100 ? H : top);
-  const clampCx = (x) => { const half = (W * zoom) / 2, a = X0 + half, b = X1 - half; return a < b ? clamp(x, a, b) : (a + b) / 2; };
+  const clampCx = (x) => { const a = X0 + viewCentreX() * zoom, b = X1 - (W - viewCentreX()) * zoom; return a < b ? clamp(x, a, b) : (a + b) / 2; };
   const clampCy = (y) => { const a = Y0 + (visibleBottom() - viewCentreY()) * zoom, b = Y1 - viewCentreY() * zoom; return a < b ? clamp(y, a, b) : (a + b) / 2; };
-  const px = (x) => W / 2 + (x - cx) / zoom;
+  const px = (x) => viewCentreX() + (x - cx) / zoom;
   const py = (y) => viewCentreY() - (y - cy) / zoom;
 
   function applyColours() {
@@ -618,13 +627,13 @@
   }
 
   function placeHandle() {
-    const width = sheet.clientWidth || W;
-    const inner = width - 32;
-    const x = 16 + (picking ? (1 + lensPos(dayDiff(doy, lensCentre))) / 2 : (slot + 0.5) / N) * inner;
+    const width = pill.parentElement.clientWidth || W;
+    const inner = track.clientWidth || width - 32;
+    const x = (wide ? 24 : 16) + (picking ? (1 + lensPos(dayDiff(doy, lensCentre))) / 2 : (slot + 0.5) / N) * inner;
     const slotWidth = inner / N;
-    const pillTop = parseFloat(pill.style.top) || -18;
+    const pillTop = wide ? -18 : parseFloat(pill.style.top) || -18;
     pill.style.left = `${clamp(x, 50, width - 50)}px`;
-    column.style.display = picking ? 'none' : 'block';
+    column.style.display = picking || wide ? 'none' : 'block';
     column.style.left = `${x - slotWidth / 2}px`;
     column.style.width = `${slotWidth}px`;
     column.style.top = `${Math.max(0, pillTop + 18)}px`;
@@ -634,6 +643,7 @@
 
   // Full-screen map turns the sheet into a floating card.
   function shapeSheet() {
+    if (wide) { placeHandle(); return; }
     const e = smooth(clamp((top - (MAP_TOP - 118)) / 118, 0, 1));
     const nearTop = Math.min(top, 84) / 84;
     sheet.style.top = `${top}px`;
@@ -658,8 +668,8 @@
 
   // The map rectangle in metres: west, south, east, north.
   const viewBox = (bottom = H) => {
-    const v = viewCentreY(), half = (W * zoom) / 2;
-    return [cx - half, cy - (bottom - v) * zoom, cx + half, cy + v * zoom];
+    const v = viewCentreY(), h = viewCentreX();
+    return [cx - h * zoom, cy - (bottom - v) * zoom, cx + (W - h) * zoom, cy + v * zoom];
   };
   const viewKey = () => `${cx} ${cy} ${zoom} ${top} ${W} ${H}`;
   const found = [];
@@ -672,17 +682,17 @@
   // Where the masks sit on screen: scale, then offset of their top-left corner.
   const maskPlace = () => {
     const s = mask.zoom / zoom;
-    return [s, W / 2 + (mask.cx - cx) / zoom - (MASK_MARGIN + W / 2) * s, viewCentreY() - (mask.cy - cy) / zoom - (MASK_MARGIN + mask.v) * s];
+    return [s, viewCentreX() + (mask.cx - cx) / zoom - (MASK_MARGIN + mask.vx) * s, viewCentreY() - (mask.cy - cy) / zoom - (MASK_MARGIN + mask.v) * s];
   };
   const maskCovers = () => {
     const [s, x, y] = maskPlace();
     return s > 0.67 && s < 1.5 && x <= 0 && y <= 0 && x + maskW() * s >= W && y + mask.bottom * s >= VB;
   };
   // Mask pixels from map metres, and the map rectangle a mask covers.
-  const maskTransform = () => { const k = 1 / mask.zoom; return [k, MASK_MARGIN + W / 2 - mask.cx * k, MASK_MARGIN + mask.v + mask.cy * k]; };
+  const maskTransform = () => { const k = 1 / mask.zoom; return [k, MASK_MARGIN + mask.vx - mask.cx * k, MASK_MARGIN + mask.v + mask.cy * k]; };
   const maskBox = () => {
-    const half = (W / 2 + MASK_MARGIN) * mask.zoom;
-    return [mask.cx - half, mask.cy - (mask.bottom - MASK_MARGIN - mask.v) * mask.zoom, mask.cx + half, mask.cy + (mask.v + MASK_MARGIN) * mask.zoom];
+    const z = mask.zoom;
+    return [mask.cx - (mask.vx + MASK_MARGIN) * z, mask.cy - (mask.bottom - MASK_MARGIN - mask.v) * z, mask.cx + (W - mask.vx + MASK_MARGIN) * z, mask.cy + (mask.v + MASK_MARGIN) * mask.zoom];
   };
 
   function drawMap() {
@@ -695,9 +705,9 @@
     const [azimuth, altitude] = dateRow.sun[slot];
     const sun = `${azimuth} ${altitude}`;
     let exact = mask && mask.version === mapVersion && mask.W === W && mask.H === H
-      && mask.cx === cx && mask.cy === cy && mask.zoom === zoom && mask.v === viewCentreY() && mask.bottom >= VB + MASK_MARGIN;
+      && mask.cx === cx && mask.cy === cy && mask.zoom === zoom && mask.v === viewCentreY() && mask.vx === viewCentreX() && mask.bottom >= VB + MASK_MARGIN;
     if (!exact && (!moving || !mask || mask.version !== mapVersion || mask.W !== W || mask.H !== H || !maskCovers())) {
-      mask = { cx, cy, zoom, v: viewCentreY(), bottom: Math.min(maskH(), VB + 2 * MASK_MARGIN), W, H, version: mapVersion };
+      mask = { cx, cy, zoom, v: viewCentreY(), vx: viewCentreX(), bottom: Math.min(maskH(), VB + 2 * MASK_MARGIN), W, H, version: mapVersion };
       drawStatic();
       drawShadows(azimuth, altitude);
       drawTreeShade(azimuth, altitude);
@@ -1218,7 +1228,7 @@
   // The table follows the map once it comes to rest: after a pan, pinch, zoom
   // or sheet drag has finished and SETTLE_MS have passed with nothing moving.
   let settledView = '', lastView = '', settleTimer = 0;
-  const touching = () => pointers.size > 0 || !!sheetGesture || !!pillGesture;
+  const touching = () => pointers.size > 0 || !!sheetGesture || !!pillGesture || !!barGesture;
   function watchView(moving) {
     const view = viewKey();
     if (moving || touching() || view !== lastView) { clearTimeout(settleTimer); settleTimer = 0; }
@@ -1228,8 +1238,8 @@
   }
 
   const barsInView = () => {
-    const [left, south, right, north] = viewBox(top);
-    return query(BAR_GRID, left, south, right, north);
+    const [left, south, right, north] = viewBox(wide ? H - TIMEBAR_ROOM : top);
+    return query(BAR_GRID, wide ? left + LIST_ROOM * zoom : left, south, right, north);
   };
   function viewSettled() {
     settledView = lastView = viewKey();
@@ -1301,7 +1311,7 @@
     const wasFullMap = Math.abs(topTarget - MAP_TOP) < 1;
     picking = on;
     rest = lensCentre = doy;
-    MAP_TOP = H - 12 - cardHeight();
+    MAP_TOP = wide ? H : H - 12 - cardHeight();
     if (wasFullMap) topTarget = MAP_TOP;
     renderTrack();
     renderLabels();
@@ -1405,7 +1415,7 @@
     }
     const step = e.clientY - g.lastY;
     const dt = Math.max(e.timeStamp - g.lastTime, 1);
-    g.scrolling = dragVertically(g, step);
+    if (wide) { if (g.inList) list.scrollTop -= step; g.scrolling = g.inList; } else g.scrolling = dragVertically(g, step);
     g.velocity = 0.7 * (-step / dt) + 0.3 * g.velocity;
     g.lastY = e.clientY;
     g.lastTime = e.timeStamp;
@@ -1430,15 +1440,15 @@
     const g = pillGesture;
     if (!g) return;
     const dx = e.clientX - g.x, dy = e.clientY - g.y;
-    if (!g.axis && Math.hypot(dx, dy) > 6) g.axis = Math.abs(dx) > Math.abs(dy) ? 'x' : 'y';
+    if (!g.axis && Math.hypot(dx, dy) > 6) g.axis = wide || Math.abs(dx) > Math.abs(dy) ? 'x' : 'y';
     if (g.axis === 'y') { resizeTo(g, dy); return; }
     if (g.axis !== 'x') return;
-    const inner = sheet.clientWidth - 32;
+    const inner = track.clientWidth;
     if (picking) setDay(rest + Math.round(lensDays(clamp(g.u0 + dx / (inner / 2), -1, 1))));
     else setSlot(g.slot + Math.round(dx / (inner / N)));
   });
   pill.addEventListener('pointerup', () => {
-    if (pillGesture) { if (!pillGesture.axis) cycleSize(); else if (pillGesture.axis === 'x') settle(); }
+    if (pillGesture) { if (!pillGesture.axis) { if (!wide) cycleSize(); } else if (pillGesture.axis === 'x') settle(); }
     pillGesture = null;
     requestFrame();
   });
@@ -1446,16 +1456,39 @@
   pill.addEventListener('keydown', (e) => {
     if (e.key === 'ArrowLeft' || e.key === 'ArrowRight') {
       e.preventDefault();
-      const step = e.key === 'ArrowLeft' ? -1 : 1;
-      if (picking) setDay(doy + step); else setSlot(slot + step);
-      settle();
-    } else if (e.key === 'ArrowUp' || e.key === 'ArrowDown') {
+      stepValue(e.key === 'ArrowLeft' ? -1 : 1);
+    } else if (!wide && (e.key === 'ArrowUp' || e.key === 'ArrowDown')) {
       e.preventDefault();
       const d = e.key === 'ArrowUp' ? -40 : 40;
       topTarget = snapTop(clampTop(topTarget < 1 && d > 0 ? SNAP_PX + d : topTarget > MAP_TOP - 1 && d < 0 ? MAP_TOP - SNAP_PX + d : topTarget + d));
       requestFrame();
     }
   });
+
+  function stepValue(step) {
+    if (picking) setDay(doy + step); else setSlot(slot + step);
+    settle();
+  }
+  // On a wide window the arrow keys move the time from anywhere on the page.
+  document.addEventListener('keydown', (e) => {
+    if (!wide || e.defaultPrevented || !board.hidden || e.altKey || e.ctrlKey || e.metaKey) return;
+    if (e.key !== 'ArrowLeft' && e.key !== 'ArrowRight') return;
+    e.preventDefault();
+    stepValue(e.key === 'ArrowLeft' ? -1 : 1);
+  });
+
+  // The time bar's track: tap or drag along it.
+  let barGesture = null;
+  timebar.addEventListener('pointerdown', (e) => {
+    if (!e.isPrimary || !e.target.closest('.track')) return;
+    barGesture = { id: e.pointerId };
+    timebar.setPointerCapture(e.pointerId);
+    valueFromTrack(ratioIn(track, e, 0));
+  });
+  timebar.addEventListener('pointermove', (e) => { if (barGesture && e.pointerId === barGesture.id) valueFromTrack(ratioIn(track, e, 0)); });
+  const endBarGesture = (e) => { if (!barGesture || e.pointerId !== barGesture.id) return; barGesture = null; settle(); };
+  timebar.addEventListener('pointerup', endBarGesture);
+  timebar.addEventListener('pointercancel', endBarGesture);
 
   dateButton.addEventListener('click', () => setPicking(!picking));
   statsButton.addEventListener('click', openBoard);
@@ -1472,9 +1505,9 @@
   // Keeps the map point under (sx, sy) in place while the zoom changes.
   function zoomAround(sx, sy, next) {
     next = clamp(next, MIN_ZOOM, maxZoom);
-    const mx = cx + (sx - W / 2) * zoom, my = cy + (viewCentreY() - sy) * zoom;
+    const mx = cx + (sx - viewCentreX()) * zoom, my = cy + (viewCentreY() - sy) * zoom;
     zoom = zoomTarget = next;
-    cx = cxTarget = clampCx(mx - (sx - W / 2) * next);
+    cx = cxTarget = clampCx(mx - (sx - viewCentreX()) * next);
     cy = cyTarget = clampCy(my - (viewCentreY() - sy) * next);
     requestFrame();
   }
@@ -1536,16 +1569,16 @@
       lastTap = null;
       // Double tap steps closer, then back out once fully zoomed in.
       const next = zoomTarget <= MIN_ZOOM + 0.01 ? DEFAULT_ZOOM : Math.max(MIN_ZOOM, zoomTarget / 2);
-      const mx = cx + (p.x - W / 2) * zoom, my = cy + (viewCentreY() - p.y) * zoom;
+      const mx = cx + (p.x - viewCentreX()) * zoom, my = cy + (viewCentreY() - p.y) * zoom;
       zoomTarget = next;
-      cxTarget = mx - (p.x - W / 2) * next;
+      cxTarget = mx - (p.x - viewCentreX()) * next;
       cyTarget = my - (viewCentreY() - p.y) * next;
       requestFrame();
       return;
     }
     lastTap = { time: now, x: p.x, y: p.y };
     let best = null, bestDist = 24 * 24;
-    const mx = cx + (p.x - W / 2) * zoom, my = cy + (viewCentreY() - p.y) * zoom, reach = 24 * zoom;
+    const mx = cx + (p.x - viewCentreX()) * zoom, my = cy + (viewCentreY() - p.y) * zoom, reach = 24 * zoom;
     for (const b of query(BAR_GRID, mx - reach, my - reach, mx + reach, my + reach)) {
       const q = (px(b.x) - p.x) ** 2 + (py(b.y) - p.y) ** 2;
       if (q < bestDist) { bestDist = q; best = b; }
@@ -1753,15 +1786,34 @@
   }
 
   // --- Layout ---------------------------------------------------------------
+  function applyMode() {
+    if (WIDE.matches === wide) return false;
+    wide = WIDE.matches;
+    app.classList.toggle('wide', wide);
+    for (const el of [sheet, pill, column, neck, mini, wrap, statsButton, locateButton, locateNote]) el.removeAttribute('style');
+    if (wide) {
+      timebar.prepend(pill, neck);
+      tbHead.prepend(dateButtons);
+      timebar.append(trackWrap);
+      app.append(statsButton);
+    } else {
+      sheet.prepend(statsButton, pill, column, neck);
+      hrow.prepend(dateButtons);
+      hrow.after(trackWrap);
+    }
+    return true;
+  }
+
   function layout() {
-    const wasFullMap = H > 0 && Math.abs(topTarget - MAP_TOP) < 1;
-    const wasFullTable = H > 0 && topTarget < 1;
-    const ratio = H > 0 ? topTarget / H : null;
+    const switched = applyMode();
+    const wasFullMap = !switched && H > 0 && Math.abs(topTarget - MAP_TOP) < 1;
+    const wasFullTable = !switched && H > 0 && topTarget < 1;
+    const ratio = !switched && H > 0 ? topTarget / H : null;
     W = app.clientWidth;
     H = app.clientHeight;
     MID = Math.round(H * 0.49);
-    MAP_TOP = H - 12 - cardHeight();
-    topTarget = wasFullMap ? MAP_TOP : wasFullTable ? 0 : ratio === null ? MID : clampTop(Math.round(ratio * H));
+    MAP_TOP = wide ? H : H - 12 - cardHeight();
+    topTarget = wide ? H : wasFullMap ? MAP_TOP : wasFullTable ? 0 : ratio === null ? MID : clampTop(Math.round(ratio * H));
     top = topTarget;
     // Zoomed fully out, the whole map fits above the sheet at its middle stop.
     maxZoom = Math.max(5, (X1 - X0) / W, (Y1 - Y0) / MID) * 1.05;
@@ -1795,6 +1847,7 @@
   renderList();
   drawMap();
   new ResizeObserver(() => { if (app.clientWidth !== W || app.clientHeight !== H) layout(); }).observe(app);
+  WIDE.addEventListener('change', () => { layout(); viewSettled(); });
   if (document.fonts && document.fonts.ready) document.fonts.ready.then(drawMap);
   requestAnimationFrame(() => setTimeout(() => loadMap().then(loadTrees), 0));
 
