@@ -404,6 +404,8 @@
   app.innerHTML = `
     <canvas class="map"></canvas>
     <div class="credit">© City of Helsinki, HSY, OpenStreetMap, FMI</div>
+    <button class="locate" aria-label="Show where I am"><svg width="18" height="18" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"><path d="M14 2L2 7.2l5.3 1.5L8.8 14z"/></svg></button>
+    <div class="locate-note" hidden></div>
     <div class="sheet">
       <button class="stats round" aria-label="Sunniest terraces"><svg width="20" height="20" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M3.5 14V8.5M8 14V3M12.5 14v-3.5"/></svg></button>
       <button class="pill" aria-label="Drag sideways to change the value, or up and down to resize the table. Arrow keys also work."></button>
@@ -432,6 +434,7 @@
   const track = $('.track'), mini = $('.mini'), wrap = $('.wrap'), list = $('.list'), rows = $('.rows');
   const dateButton = $('.date'), todayButton = $('.today'), hrow = $('.hrow'), countLabel = $('.count');
   const statsButton = $('.stats'), noForecastNote = $('.no-forecast');
+  const locateButton = $('.locate'), locateNote = $('.locate-note');
   const board = $('.board'), rangeBox = $('.range'), rangePill = $('.range-pill'), rangeStops = $('.range-stops'), boardList = $('.board-list');
   const ctx = canvas.getContext('2d');
   // The map is painted from three layers, so colours can ease every frame
@@ -640,6 +643,9 @@
     const statsShown = clamp(1 - nearTop * 2, 0, 1);
     statsButton.style.opacity = statsShown;
     statsButton.style.pointerEvents = statsShown > 0.9 ? 'auto' : 'none';
+    const mapShown = clamp((top - 60) / 40, 0, 1);
+    locateButton.style.opacity = locateNote.style.opacity = mapShown;
+    locateButton.style.pointerEvents = mapShown > 0.9 ? 'auto' : 'none';
     sheet.style.borderRadius = `${28 * nearTop}px ${28 * nearTop}px ${24 * e}px ${24 * e}px`;
     mini.style.height = `${MINI_H * e}px`;
     mini.style.opacity = e;
@@ -738,6 +744,7 @@
       paint(treeLit, altitude > 0.3 ? lit : mid); // no lit side after sunset
     }
     drawDots();
+    drawHere();
     drawLabel();
   }
 
@@ -1648,6 +1655,101 @@
     renderList();
     renderLabels();
     if (!board.hidden) renderBoard();
+  }
+
+  // --- Where the phone is ---------------------------------------------------
+  // GPS gives WGS84 degrees; the map is EPSG:3879 (ETRS-GK25FIN: transverse
+  // Mercator on GRS80, central meridian 25°E, false easting 25 500 000 m),
+  // projected here with Krüger's series, which is good to a millimetre.
+  const toMap = (lat, lon) => {
+    const f = 1 / 298.257222101, n = f / (2 - f), e = Math.sqrt(f * (2 - f));
+    const A = (6378137 / (1 + n)) * (1 + n * n / 4 + n ** 4 / 64);
+    const alpha = [n / 2 - (2 / 3) * n * n + (5 / 16) * n ** 3, (13 / 48) * n * n - (3 / 5) * n ** 3, (61 / 240) * n ** 3];
+    const phi = lat * Math.PI / 180, dl = (lon - 25) * Math.PI / 180, sin = Math.sin(phi);
+    const t = Math.sinh(Math.atanh(sin) - e * Math.atanh(e * sin));
+    const xi = Math.atan2(t, Math.cos(dl)), eta = Math.atanh(Math.sin(dl) / Math.sqrt(1 + t * t));
+    let x = eta, y = xi;
+    alpha.forEach((a, k) => { const j = 2 * (k + 1); x += a * Math.cos(j * xi) * Math.sinh(j * eta); y += a * Math.sin(j * xi) * Math.cosh(j * eta); });
+    return [25500000 + A * x - DATA.origin[0], A * y - DATA.origin[1]];
+  };
+  const onMap = (x, y) => x >= X0 && x <= X1 && y >= Y0 && y <= Y1;
+
+  // `here` is the last fix inside the map, or null. The view moves to it on the
+  // first fix after a tap on the button, or after opening with location already allowed.
+  let here = null, fix = null, watchId = null, panToNext = false, noteTimer = 0;
+  function showNote(text) {
+    locateNote.textContent = text;
+    locateNote.hidden = false;
+    clearTimeout(noteTimer);
+    noteTimer = setTimeout(() => { locateNote.hidden = true; }, 3500);
+  }
+  function panToFix() {
+    if (!fix.inside) { showNote('You are outside the map'); return; }
+    cxTarget = fix.x;
+    cyTarget = fix.y;
+    if (zoomTarget > DEFAULT_ZOOM) zoomTarget = DEFAULT_ZOOM;
+  }
+  function gotPosition(position) {
+    const { latitude, longitude, accuracy } = position.coords;
+    const [x, y] = toMap(latitude, longitude);
+    fix = { x, y, r: accuracy, inside: onMap(x, y) };
+    here = fix.inside ? fix : null;
+    locateButton.classList.toggle('on', fix.inside);
+    if (panToNext) { panToNext = false; panToFix(); }
+    requestFrame();
+  }
+  function lostPosition(error) {
+    if (error.code === error.PERMISSION_DENIED) {
+      stopWatching();
+      here = fix = null;
+      locateButton.classList.remove('on');
+      if (panToNext) showNote('Location is turned off for this page');
+    } else if (panToNext) {
+      showNote('Could not find your location');
+    }
+    panToNext = false;
+    requestFrame();
+  }
+  function startWatching() {
+    if (watchId === null) watchId = navigator.geolocation.watchPosition(gotPosition, lostPosition, { enableHighAccuracy: true, maximumAge: 10e3, timeout: 20e3 });
+  }
+  function stopWatching() {
+    if (watchId !== null) navigator.geolocation.clearWatch(watchId);
+    watchId = null;
+  }
+  if (!navigator.geolocation) locateButton.hidden = true;
+  locateButton.addEventListener('click', () => {
+    if (fix && watchId !== null) { panToFix(); requestFrame(); return; }
+    panToNext = true;
+    startWatching();
+  });
+  // A page that was allowed before shows the position straight away, without asking again.
+  if (navigator.geolocation && navigator.permissions) {
+    navigator.permissions.query({ name: 'geolocation' }).then((status) => {
+      if (status.state === 'granted') { panToNext = true; startWatching(); }
+    }).catch(() => { /* no Permissions API for geolocation (older Safari) */ });
+  }
+  document.addEventListener('visibilitychange', () => {
+    if (document.hidden) stopWatching(); else if (fix) startWatching();
+  });
+
+  function drawHere() {
+    if (!here) return;
+    const X = px(here.x), Y = py(here.y), R = here.r / zoom;
+    if (X < -R || X > W + R || Y < -R || Y > VB + R) return;
+    if (R > 12) {
+      ctx.beginPath();
+      ctx.arc(X, Y, R, 0, 7);
+      ctx.fillStyle = '#3B82F626';
+      ctx.fill();
+    }
+    ctx.beginPath();
+    ctx.arc(X, Y, 7, 0, 7);
+    ctx.fillStyle = '#3B82F6';
+    ctx.fill();
+    ctx.lineWidth = 3;
+    ctx.strokeStyle = '#FFFFFF';
+    ctx.stroke();
   }
 
   // --- Layout ---------------------------------------------------------------
