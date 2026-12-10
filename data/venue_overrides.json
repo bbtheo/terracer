@@ -13,6 +13,18 @@
     {"osm_id": "node/430391387", "name": "Töölö Sports Bar", "reason": "has a terrace, asked for by name"},
     {"osm_id": "way/34714712", "name": "Rogue Rouge", "reason": "courtyard terrace on Tervasaari, asked for by name"}
   ],
+  "hours": [
+    {"osm_id": "node/1378007287", "name": "Café Berry", "hours": "Mo-Th 09:00-21:00; Fr,Sa 09:00-23:00; Su 10:00-18:00", "source": "https://www.timeout.com/fi/helsinki/ravintolat/helsingin-parhaat-kahvilat", "checked": "2026-12-11", "note": "article of 22 January 2026"},
+    {"osm_id": "node/12802590624", "name": "Café Helli", "hours": "Mo-Sa 11:00-17:00; Su off", "source": "https://raflaamo.fi/en/restaurant/helsinki/cafe-helli", "checked": "2026-12-11", "note": "the page also shows a second, shorter schedule without a label; this one matched its line for the day"},
+    {"osm_id": "node/12559529501", "name": "Hansa Café Bar & Brasserie", "hours": "Mo-Su 11:00-24:00", "source": "https://www.hansacafehelsinki.com/", "checked": "2026-12-11", "note": "the lobby bar's hours; lunch is 11-15 and dinner 17-22"},
+    {"osm_id": "node/1382693024", "name": "KuuKuu", "hours": "Mo-Su 12:00-23:00", "source": "https://kuukuu.fi", "checked": "2026-12-11", "note": "kitchen to 22"},
+    {"osm_id": "node/1376356021", "name": "On The Rocks", "hours": "Tu-Th 16:00-04:30; Fr,Sa 16:00-05:00; Su,Mo 16:00-02:00", "source": "https://www.rocks.fi/", "checked": "2026-12-11"},
+    {"osm_id": "node/13140714211", "name": "Pinocchio Vineria", "hours": "Tu 17:00-22:00; We,Th 17:00-23:00; Fr,Sa 16:00-23:00; Su 17:00-22:00; Mo off", "source": "https://pinocchiohelsinki.fi/", "checked": "2026-12-11"},
+    {"osm_id": "node/1376356022", "name": "Roasberg", "hours": "Mo-Th 09:00-22:00; Fr 09:00-24:00; Sa 10:00-24:00; Su 10:00-22:00", "source": "https://roasberg.fi/contact/", "checked": "2026-12-11", "note": "OSM says 24/7"},
+    {"osm_id": "way/34714712", "name": "Rogue Rouge", "hours": "Tu-Fr 17:00-23:00; Sa 14:00-23:00", "source": "https://roguerouge.fi/en/", "checked": "2026-12-11", "note": "read in December; summer hours may be longer"},
+    {"osm_id": "node/3474122099", "name": "Seagrill", "hours": "Mo-Sa 11:00-23:00; Su 12:00-23:00", "source": "https://www.allaspool.fi/en/restaurants/seagrill/", "checked": "2026-12-11", "note": "the page's own hours block; a second block on it closes at 22 on Mon-Thu and 21 on Sun"},
+    {"osm_id": "node/11411948092", "name": "Thai Orchid Villa", "hours": "Mo-Th 11:00-22:00; Fr,Sa 11:00-23:00; Su 12:00-21:00", "source": "https://www.kamppihelsinki.fi/en/shops-and-services/other-stores/thai-orchid-villa/-/82", "checked": "2026-12-11", "note": "the shopping centre's page; the venue's own site gives no hours"}
+  ],
   "terrace_points": [
     {"id": "green_hippo_cafe", "lat": 60.161764, "lon": 24.940168, "note": "under the cafe's parasols on the square, as seen in the city's 2024 aerial photo"},
     {"id": "room_blvd", "lat": 60.163941, "lon": 24.936131, "note": "out from under the north-facing overhang, 5 m from the facade"},

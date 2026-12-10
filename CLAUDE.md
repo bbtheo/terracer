@@ -48,7 +48,7 @@ pixi shell            # Enter the environment shell
 - `data/terraces.geojson` - terrace locations + metadata (`source` is `curated` or `osm`)
 - `data/terrace_polygons.geojson` - terrace permit polygons matched to venues (city WFS)
 - `data/venue_area.geojson` - outline of the covered area
-- `data/venue_overrides.json` - hand-made corrections: OSM venues to leave out or to add, and where a venue's terrace really is
+- `data/venue_overrides.json` - hand-made corrections: OSM venues to leave out or to add, opening hours OSM lacks, and where a venue's terrace really is
 - `supabase/migrations/` - the tables and views for visitor prices and the usage log, applied by Supabase's GitHub link when `main` is pushed
 - `tests/` - test suites
 
@@ -73,6 +73,7 @@ pixi shell            # Enter the environment shell
 - The city only serves terrace permits that are currently valid: summer permits from April to October, winter permits otherwise. `fetch_polygons` merges with the file on disk, so run it again in season to pick up the summer terraces.
 - Curated rows in `data/terraces.geojson` (`source: curated`) are hand-checked; `pixi run venues` replaces only the `osm` rows.
 - To drop a venue, add one OSM does not mark as having a terrace, move a sample point or trace a terrace's outline from an aerial photo, edit `data/venue_overrides.json` (see `src/core/overrides.py`), then rerun `venues` and `shadows`.
+- Opening hours come from OSM. Where OSM has none or has them wrong, add an entry to `hours` in `data/venue_overrides.json`: the venue's `osm_id`, the hours in OSM's `opening_hours` syntax, and the page they were read from with the date. `pixi run venues` then uses them in place of the tag. Only add hours read from the venue's own page or one as good, with one clear schedule: unknown hours show the venue as open, wrong hours show an open terrace as closed. Hours never need a `shadows` rerun.
 - `shadows` needs about 10 GB of memory. On this machine run it as `systemd-run --user --scope -p MemoryMax=12G -p MemorySwapMax=0 .pixi/envs/default/bin/python -m src.preprocessing.compute_shadows`, so an overrun kills only the job.
 - Measured sunshine comes from the FMI sensor at Kumpula; half hours it misses are filled from cloud cover at Kaisaniemi (`src/app/sunshine.py`).
 - The map covers the covered area's box (`map_bounds` in `build_city_blocks.py`), which runs to open water in the west and south, widened to any venue near its edge.

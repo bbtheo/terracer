@@ -7,13 +7,17 @@ on a square the seating is. This file records what local knowledge adds:
 - `exclude`: OSM venues to leave out of the list (`osm_id` such as `node/123`).
 - `include`: OSM venues to list although nothing in OSM or the city's permits
   says they have a terrace, or although they lie outside the covered area.
+- `hours`: a venue's opening hours (`osm_id`, and `hours` in OpenStreetMap's
+  `opening_hours` syntax), for venues OSM gives none for or gets wrong. They
+  replace the OSM tag. `source` and `checked` say where and when they were read.
 - `terrace_points`: where a venue's terrace is, by venue `id`. The sun/shade
   rays start there instead of from the venue's own point or permit outline.
 - `terrace_outlines`: the whole terrace, as corners (`[lat, lon]`, in order)
   traced from an aerial photo. Rays start from a grid across it. An outline
   beats a point, and both beat a permit outline.
 
-`name`, `reason` and `note` are for the reader; the code ignores them.
+`name`, `reason`, `note`, `source` and `checked` are for the reader; the code
+ignores them.
 """
 from __future__ import annotations
 
@@ -29,6 +33,7 @@ class Overrides(NamedTuple):
     included_osm_ids: frozenset[str]
     terrace_points: dict[str, tuple[float, float]]  # venue id -> (lon, lat)
     terrace_outlines: dict[str, list[tuple[float, float]]] = {}  # venue id -> corners as (lon, lat)
+    hours: dict[str, str] = {}  # osm id -> opening hours in OSM syntax
 
 
 def load_overrides(path: pathlib.Path | str = DEFAULT_OVERRIDES_PATH) -> Overrides:
@@ -44,4 +49,5 @@ def load_overrides(path: pathlib.Path | str = DEFAULT_OVERRIDES_PATH) -> Overrid
             entry["id"]: [(float(lon), float(lat)) for lat, lon in entry["outline"]]
             for entry in data.get("terrace_outlines", [])
         },
+        {entry["osm_id"]: entry["hours"] for entry in data.get("hours", [])},
     )

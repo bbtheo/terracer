@@ -419,6 +419,13 @@ def curated_feature(feature: dict) -> dict:
     return {**feature, "properties": ordered}
 
 
+def set_hours_by_hand(venues: list[Venue], hours: dict[str, str]) -> None:
+    """Put the hand-checked hours from the overrides file in place of the OSM tag."""
+    for venue in venues:
+        if venue.osm_id in hours:
+            venue.tags = {**venue.tags, "opening_hours": hours[venue.osm_id]}
+
+
 def read_hours(venues: list[Venue]) -> None:
     for venue in venues:
         parsed = parse_opening_hours(venue.tags.get("opening_hours"))
@@ -510,10 +517,11 @@ def build(
     permits: gpd.GeoDataFrame | None = None,
     polygon_ids: set[str] | frozenset[str] = frozenset(),
     included: frozenset[str] = frozenset(),
+    hours: dict[str, str] | None = None,
 ) -> tuple[dict, dict]:
     """(new FeatureCollection, report) from the current file, an Overpass
     payload, the live terrace permits and the venue ids that have a permit
-    polygon on disk."""
+    polygon on disk. `hours` are opening hours set by hand, by OSM id."""
     features = collection.get("features", [])
     curated = [f for f in features if f["properties"].get("source", "curated") == "curated"]
     previous_osm = {
@@ -523,6 +531,7 @@ def build(
     }
 
     candidates = elements_to_venues(payload.get("elements", []), area, included)
+    set_hours_by_hand(candidates, hours or {})
     read_hours(candidates)
     candidates, collapsed = collapse_duplicates(candidates)
     candidates, merged, near = drop_curated_matches(candidates, curated_bars(curated))
@@ -549,6 +558,7 @@ def build(
         "on_disk": on_disk,
         "permits": permits,
         "unmatched_permits": unmatched,
+        "hours_by_hand": hours or {},
     }
     return out, report
 
@@ -636,6 +646,13 @@ def print_report(report: dict) -> None:
     for venue, bar, similarity, distance in report["near"]:
         print(f"  {bar.id:24s} ?  {venue.osm_id} {venue.name!r} ({distance:.0f} m, sim {similarity:.2f})")
 
+    by_hand: dict[str, str] = report.get("hours_by_hand", {})
+    if by_hand:
+        listed = {v.osm_id: v for v in venues}
+        print(f"\nOpening hours set by hand ({len(by_hand)}):")
+        for osm_id, text in by_hand.items():
+            name = listed[osm_id].name if osm_id in listed else "NOT IN THE LIST, remove it from the overrides"
+            print(f"  {name} [{osm_id}]: {text!r}")
     approximated = [v for v in venues if v.hours_json is not None and v.hours_notes]
     print(f"\nOpening hours approximated ({len(approximated)}):")
     for v in approximated:
@@ -691,7 +708,8 @@ def main() -> int:
 
     permits = within_area(load_permits(args.permits_input, args.save_permits), area)
     out, report = build(
-        collection, payload, area, permits, polygon_terrace_ids(pathlib.Path(args.polygons)), overrides.included_osm_ids
+        collection, payload, area, permits, polygon_terrace_ids(pathlib.Path(args.polygons)), overrides.included_osm_ids,
+        overrides.hours,
     )
     write_collection(out, path)
     print_report(report)
