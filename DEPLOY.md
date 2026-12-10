@@ -59,9 +59,13 @@ that is lost on the next deploy; the server log says so at startup.
 
 Reading the data, in the Supabase table editor or SQL editor:
 
-- `current_prices`: the price now shown per venue and item, with its vouches.
-- `price_reports`: every report and vouch. Set `hidden` to true on a wrong one
-  and the price before it shows again within a minute.
+- `current_prices`: the price now shown per venue and item, with how many
+  others reported the same.
+- `waiting_prices`: changed prices that one visitor reported and that wait for
+  a second visitor to report the same.
+- `price_reports`: every report and vouch. Set `hidden` to true on the rows of
+  a wrong price, its `pending` rows too, and the price before it shows again
+  within a minute.
 - `usage_daily`: visits per day and what was done in them.
 - `usage_venues`: the venues selected most in the last 30 days.
 - `events`: the raw log, one row per event, grouped by `visit` (one page load).

@@ -146,7 +146,8 @@ def server(input, output, session):
     @reactive.effect
     @reactive.event(input.terracer_price)
     async def save_price():
-        """A price or a vouch from the page: {venue, item, cents, vouch}."""
+        """A price or a vouch from the page: {venue, item, cents, vouch}. The reply
+        carries the entry that shows, and `waiting` for a change that needs a second visitor."""
         sent = input.terracer_price()
         sent = sent if isinstance(sent, dict) else {}
         venue, item, cents = sent.get("venue"), sent.get("item"), sent.get("cents")
@@ -154,6 +155,8 @@ def server(input, output, session):
         try:
             kind, entry = await asyncio.to_thread(BOOK.submit, venue, item, cents, visit, bool(sent.get("vouch")))
             reply["entry"] = entry
+            if kind == "pending":
+                reply["waiting"] = cents
             if kind != "same":
                 await log([usage.row(visit, "price", {"venue": venue, "item": item, "cents": cents, "kind": kind}, time.time())])
         except prices.Rejected as error:

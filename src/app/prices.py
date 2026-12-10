@@ -1,6 +1,8 @@
 """Prices that visitors report for a venue, and the rules for accepting them.
 
-Anyone may report a price or vouch for the one shown; the newest report wins.
+Anyone may report a price or vouch for the one shown. The first price for a
+venue's drink shows at once. A different price after that waits until a second
+visitor reports the same one, and then replaces the price shown.
 The book keeps the current prices in memory and reads them again from the
 store once they are a minute old, so several server processes stay in step.
 """
@@ -68,9 +70,11 @@ class PriceBook:
             return list(entry) if entry else None
 
     def submit(self, venue, item, cents, visit: str, vouch: bool = False) -> tuple[str, list[int]]:
-        """Save a price, or a vouch for the price shown. Returns what was saved
-        (`report`, `vouch` or `same` when this visit already backed that price)
-        and the venue's entry for the item."""
+        """Save a price, or a vouch for the price shown. Returns what happened
+        and the entry that shows for the venue's item: `report` when the price
+        now shows, `vouch` when it backed the one shown, `pending` when it is a
+        change that waits for a second visitor, and `same` when this visit had
+        already backed the price shown."""
         if not isinstance(venue, str) or not isinstance(item, str) or venue not in self._venues or item not in ITEMS:
             raise Rejected("That terrace is not on the list")
         low, high = ITEMS[item]
@@ -82,15 +86,19 @@ class PriceBook:
             same = entry is not None and entry[0] == cents
             if vouch and not same:
                 raise Rejected("That price has just changed")
-            if same and self._backed.get((visit, venue, item)) == cents:
-                return "same", list(entry)
+            if entry is not None and self._backed.get((visit, venue, item)) == cents:
+                return ("same" if same else "pending"), list(entry)
             while self._recent and now - self._recent[0] > WINDOW_S:
                 self._recent.popleft()
             if self._per_visit.get(visit, 0) >= MAX_PER_VISIT or len(self._recent) >= MAX_PER_WINDOW:
                 raise Rejected("Too many prices at once, try again later")
             self._per_visit[visit] = self._per_visit.get(visit, 0) + 1
             self._recent.append(now)
-        kind = "vouch" if same else "report"
+        # A change to the price shown needs someone else to have reported it too.
+        others = 0
+        if not same and entry is not None:
+            others = len([v for v in self._store.waiting(venue, item, cents) if v != visit])
+        kind = "vouch" if same else "report" if entry is None or others else "pending"
         self._store.add_report(
             {"venue_id": venue, "item": item, "cents": cents, "kind": kind, "visit": visit, "created_at": storage.now_iso(now)}
         )
@@ -99,8 +107,8 @@ class PriceBook:
             if kind == "vouch" and entry is not None and entry[0] == cents:
                 entry[1] += 1
                 entry[2] = int(now)
-            else:
-                entry = self._prices[(venue, item)] = [cents, 0, int(now)]
+            elif kind != "pending" or entry is None:
+                entry = self._prices[(venue, item)] = [cents, others, int(now)]
             self._backed[(visit, venue, item)] = cents
             return kind, list(entry)
 

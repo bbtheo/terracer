@@ -5,8 +5,8 @@ Supabase (Postgres) project, reached over its REST API with the SUPABASE_URL
 and SUPABASE_KEY settings. Without them the app keeps both in a local SQLite
 file, which is enough to develop and test with.
 
-Rows are plain dicts. A price report: venue_id, item, cents, kind (`report` or
-`vouch`), visit, created_at. An event: visit, name, detail, created_at. Times
+Rows are plain dicts. A price report: venue_id, item, cents, kind (`report`,
+`vouch` or `pending`), visit, created_at. An event: visit, name, detail, created_at. Times
 are ISO 8601 in UTC. Zero Shiny imports, so this is testable on its own.
 """
 
@@ -25,14 +25,17 @@ import httpx
 
 LOCAL_FILE = Path(__file__).resolve().parents[2] / "data" / "local" / "terracer.sqlite"
 
-# The price shown for a venue's item is its newest report that is not hidden,
-# with the vouches made for that same price since. Hiding a bad report brings
-# back the one before it. `supabase/schema.sql` holds the same query.
+# The price shown for a venue's item is its newest `report` row that is not
+# hidden. `vouches` counts everyone else who saw that price: the vouches made
+# since, and the `pending` rows that waited for it. Hiding a bad report brings
+# back the one before it. `supabase/schema.sql` holds the same queries.
 CURRENT_PRICES_SQL = """
 select r.venue_id, r.item, r.cents,
   (select count(*) from price_reports v
-    where v.kind = 'vouch' and not v.hidden and v.venue_id = r.venue_id
-      and v.item = r.item and v.cents = r.cents and v.id > r.id) as vouches,
+    where not v.hidden and v.venue_id = r.venue_id and v.item = r.item and v.cents = r.cents
+      and ((v.kind = 'vouch' and v.id > r.id)
+        or (v.kind = 'pending' and v.id < r.id and v.id > coalesce((select max(p.id) from price_reports p
+          where p.kind = 'report' and not p.hidden and p.venue_id = r.venue_id and p.item = r.item and p.id < r.id), 0)))) as vouches,
   coalesce((select max(v.created_at) from price_reports v
     where v.kind = 'vouch' and not v.hidden and v.venue_id = r.venue_id
       and v.item = r.item and v.cents = r.cents and v.id > r.id), r.created_at) as confirmed_at
@@ -40,6 +43,16 @@ from price_reports r
 where r.kind = 'report' and not r.hidden
   and r.id = (select max(n.id) from price_reports n
     where n.kind = 'report' and not n.hidden and n.venue_id = r.venue_id and n.item = r.item)
+"""
+
+# A changed price waits as a `pending` row until someone else reports the same.
+# These are the ones still waiting: newer than the price that shows.
+WAITING_PRICES_SQL = """
+select w.venue_id, w.item, w.cents, w.visit
+from price_reports w
+where w.kind = 'pending' and not w.hidden
+  and w.id > coalesce((select max(n.id) from price_reports n
+    where n.kind = 'report' and not n.hidden and n.venue_id = w.venue_id and n.item = w.item), 0)
 """
 
 _SQLITE_SCHEMA = f"""
@@ -61,7 +74,10 @@ create table if not exists events (
   detail text not null default '{{}}',
   created_at text not null
 );
-create view if not exists current_prices as {CURRENT_PRICES_SQL};
+drop view if exists current_prices;
+create view current_prices as {CURRENT_PRICES_SQL};
+drop view if exists waiting_prices;
+create view waiting_prices as {WAITING_PRICES_SQL};
 """
 
 _PRICE_COLUMNS = ("venue_id", "item", "cents", "vouches", "confirmed_at")
@@ -90,6 +106,14 @@ class SqliteStore:
         with self._lock:
             rows = self._db.execute(f"select {', '.join(_PRICE_COLUMNS)} from current_prices").fetchall()
         return [dict(zip(_PRICE_COLUMNS, row)) for row in rows]
+
+    def waiting(self, venue: str, item: str, cents: int) -> list[str]:
+        """The visits that reported this price for a venue's item and still wait for a second."""
+        with self._lock:
+            rows = self._db.execute(
+                "select visit from waiting_prices where venue_id = ? and item = ? and cents = ?", [venue, item, cents]
+            ).fetchall()
+        return [row[0] for row in rows]
 
     def add_report(self, row: dict) -> None:
         with self._lock, self._db:
@@ -128,6 +152,14 @@ class SupabaseStore:
             if not page:  # an empty page, not a short one: the project may allow fewer rows per request
                 return rows
             rows += page
+
+    def waiting(self, venue: str, item: str, cents: int) -> list[str]:
+        response = self._http.get(
+            "/waiting_prices",
+            params={"select": "visit", "venue_id": f"eq.{venue}", "item": f"eq.{item}", "cents": f"eq.{cents}"},
+        )
+        response.raise_for_status()
+        return [row["visit"] for row in response.json()]
 
     def add_report(self, row: dict) -> None:
         self._insert("/price_reports", row)

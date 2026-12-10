@@ -65,16 +65,48 @@ def test_one_visit_backs_a_price_once(tmp_path):
     assert db.current_prices()[0]["vouches"] == 1
 
 
-def test_a_new_price_replaces_the_old_and_its_vouches(tmp_path):
-    book, _ = _book(tmp_path)
+def test_a_changed_price_waits_for_a_second_visitor(tmp_path):
+    clock = Clock()
+    book, db = _book(tmp_path, clock)
     book.submit("a", "beer", 750, "v1")
     book.submit("a", "beer", 750, "v2", vouch=True)
-    assert book.submit("a", "beer", 800, "v3")[1][:2] == [800, 0]
-    assert book.current("a", "beer")[:2] == [800, 0]
+    # One visitor alone does not change the price, however often they say it.
+    assert book.submit("a", "beer", 800, "v3") == ("pending", [750, 1, int(clock.now)])
+    assert book.submit("a", "beer", 800, "v3") == ("pending", [750, 1, int(clock.now)])
+    assert db.waiting("a", "beer", 800) == ["v3"]
+    assert [r["cents"] for r in db.current_prices()] == [750]
+    # The price shown can still be vouched for meanwhile.
+    assert book.submit("a", "beer", 750, "v4", vouch=True)[1][:2] == [750, 2]
+    clock.now += 3600
+    # The second visitor's report makes it the price, seen by one other.
+    assert book.submit("a", "beer", 800, "v5") == ("report", [800, 1, int(clock.now)])
+    assert db.waiting("a", "beer", 800) == []
     # A vouch sent for the price that was showing before must not bring it back.
     with pytest.raises(prices.Rejected):
-        book.submit("a", "beer", 750, "v4", vouch=True)
+        book.submit("a", "beer", 750, "v6", vouch=True)
     assert book.current("a", "beer")[0] == 800
+
+
+def test_a_report_from_before_the_price_changed_no_longer_counts(tmp_path):
+    book, _ = _book(tmp_path)
+    book.submit("a", "beer", 700, "v1")
+    assert book.submit("a", "beer", 800, "v2")[0] == "pending"
+    assert book.submit("a", "beer", 900, "v3")[0] == "pending"
+    assert book.submit("a", "beer", 900, "v4")[0] == "report"
+    # v2 said 800 while 700 was showing. Now 900 shows, and 800 starts over.
+    assert book.submit("a", "beer", 800, "v5") == ("pending", book.current("a", "beer"))
+    assert book.current("a", "beer")[0] == 900
+
+
+def test_a_venues_drinks_wait_apart(tmp_path):
+    book, _ = _book(tmp_path)
+    book.submit("a", "beer", 700, "v1")
+    book.submit("b", "beer", 700, "v1")
+    book.submit("a", "wine", 900, "v1")
+    assert book.submit("a", "beer", 800, "v2")[0] == "pending"
+    assert book.submit("b", "beer", 800, "v3")[0] == "pending"
+    assert book.submit("a", "wine", 800, "v4")[0] == "pending"
+    assert book.submit("a", "beer", 800, "v5")[0] == "report"
 
 
 def test_the_store_agrees_with_the_book(tmp_path):
@@ -83,21 +115,25 @@ def test_the_store_agrees_with_the_book(tmp_path):
     book.submit("a", "beer", 700, "v1")
     book.submit("a", "beer", 700, "v2", vouch=True)
     book.submit("a", "beer", 750, "v3")
-    book.submit("a", "beer", 700, "v4")  # back to a price that had a vouch before
+    book.submit("a", "beer", 750, "v4")
+    book.submit("a", "beer", 700, "v5")  # back towards a price that had a vouch before
+    book.submit("a", "beer", 700, "v6")
     book.submit("a", "wine", 900, "v1")
     clock.now += 60
     book.submit("a", "wine", 900, "v2", vouch=True)
+    book.submit("a", "wine", 950, "v3")  # still waiting
     book.submit("b", "coffee", 350, "v1")
     cached = book.snapshot()
     fresh = prices.PriceBook(db, {"a", "b"}, clock).snapshot()
     assert fresh == cached
-    assert fresh["a"] == {"beer": [700, 0, int(clock.now) - 60], "wine": [900, 1, int(clock.now)]}
+    assert fresh["a"] == {"beer": [700, 1, int(clock.now) - 60], "wine": [900, 1, int(clock.now)]}
 
 
 def test_hiding_a_report_brings_back_the_one_before(tmp_path):
     book, db = _book(tmp_path)
     book.submit("a", "beer", 700, "v1")
     book.submit("a", "beer", 1900, "v2")
+    assert book.submit("a", "beer", 1900, "v3")[1][:2] == [1900, 1]
     db._db.execute("update price_reports set hidden = 1 where cents = 1900")
     db._db.commit()
     assert [(r["cents"], r["vouches"]) for r in db.current_prices()] == [(700, 0)]
@@ -132,9 +168,9 @@ def test_a_visit_can_only_send_so_many(tmp_path):
         book.submit("a", "beer", 500 + n, "v1")
     with pytest.raises(prices.Rejected):
         book.submit("a", "beer", 900, "v1")
-    assert book.submit("a", "beer", 900, "v2")[0] == "report"
+    assert book.submit("a", "beer", 900, "v2")[0] == "pending"
     book.forget("v1")
-    assert book.submit("a", "beer", 910, "v1")[0] == "report"
+    assert book.submit("a", "beer", 910, "v1")[0] == "pending"
 
 
 def test_everyone_together_can_only_send_so_many(tmp_path):
@@ -145,7 +181,7 @@ def test_everyone_together_can_only_send_so_many(tmp_path):
     with pytest.raises(prices.Rejected):
         book.submit("a", "beer", 900, "late")
     clock.now += prices.WINDOW_S + 1
-    assert book.submit("a", "beer", 900, "late")[0] == "report"
+    assert book.submit("a", "beer", 900, "late")[0] == "pending"
 
 
 def test_the_book_reads_again_after_a_minute(tmp_path):
@@ -176,6 +212,7 @@ def test_the_schema_file_holds_the_same_price_query():
     squeeze = lambda text: " ".join(text.split())  # noqa: E731
     schema = (REPO / "supabase" / "schema.sql").read_text()
     assert squeeze(store.CURRENT_PRICES_SQL) in squeeze(schema)
+    assert squeeze(store.WAITING_PRICES_SQL) in squeeze(schema)
     for item in prices.ITEMS:
         assert f"'{item}'" in schema
 
@@ -256,6 +293,18 @@ def test_supabase_writes_rows():
     db.add_events([event])
     assert seen == [("/rest/v1/price_reports", "return=minimal", report), ("/rest/v1/events", "return=minimal", [event])]
     assert db._http.headers["authorization"] == "Bearer eyJlegacy"  # the older service_role token
+
+
+def test_supabase_asks_who_waits_for_a_price():
+    seen = []
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        seen.append((request.url.path, dict(request.url.params)))
+        return httpx.Response(200, json=[{"visit": "v1"}, {"visit": "v2"}])
+
+    db = store.SupabaseStore("https://x.supabase.co", "sb_secret_abc", transport=httpx.MockTransport(handler))
+    assert db.waiting("node/1", "beer", 800) == ["v1", "v2"]
+    assert seen == [("/rest/v1/waiting_prices", {"select": "visit", "venue_id": "eq.node/1", "item": "eq.beer", "cents": "eq.800"})]
 
 
 def test_supabase_errors_are_raised():

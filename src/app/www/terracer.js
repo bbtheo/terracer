@@ -1723,7 +1723,9 @@
     const row = e.target.closest('.row');
     if (!row || !order[row.dataset.i]) return;
     const bar = order[row.dataset.i];
-    if (e.target.closest('.edit')) openPrices(bar); else selectBar(bar, false);
+    if (!e.target.closest('.edit')) { selectBar(bar, false); return; }
+    openPrices(bar);
+    if (e.target.closest('.ask')) editPrice(drink);
   });
   list.addEventListener('scroll', () => renderRows(false), { passive: true });
 
@@ -1929,23 +1931,26 @@
   // Visitors report what a drink costs and vouch for prices that still hold.
   // PRICES is { venue id: { item: [cents, vouches, confirmed (s since 1970)] } }.
   const ITEMS = [
-    { key: 'beer', name: 'Beer', short: 'Beer', hint: '0.5 l, the cheapest on tap', prefix: 'beer ',
+    { key: 'beer', name: 'Beer', short: 'Beer', ask: 'a beer', hint: '0.5 l, the cheapest on tap', prefix: 'beer ',
       icon: '<path d="M6 8h9v10a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2z"/><path d="M15 10.5h1.5a2 2 0 0 1 2 2v1.5a2 2 0 0 1-2 2H15"/><path d="M6 8a2.6 2.6 0 0 1 1.6-4.4 3.2 3.2 0 0 1 5.8 0A2.6 2.6 0 0 1 15 8"/>' },
-    { key: 'long_drink', name: 'Long drink or cider', short: 'Long drink', hint: 'The cheapest, tap or can', prefix: 'long drink ',
+    { key: 'long_drink', name: 'Long drink or cider', short: 'Long drink', ask: 'a long drink', hint: 'The cheapest, tap or can', prefix: 'long drink ',
       icon: '<path d="M7.5 7h9l-1 13h-7z"/><path d="M8 12h8"/><path d="M12.5 12l2-9 2.5-.5"/>' },
-    { key: 'wine', name: 'Wine', short: 'Wine', hint: '12 cl, the cheapest glass', prefix: 'wine ',
+    { key: 'wine', name: 'Wine', short: 'Wine', ask: 'wine', hint: '12 cl, the cheapest glass', prefix: 'wine ',
       icon: '<path d="M7.5 3h9c0 5.5-1.8 8.5-4.5 8.5S7.5 8.5 7.5 3z"/><path d="M12 11.5V20M8.5 20.5h7"/>' },
-    { key: 'coffee', name: 'Coffee', short: 'Coffee', hint: 'A regular filter coffee', prefix: 'coffee ',
+    { key: 'coffee', name: 'Coffee', short: 'Coffee', ask: 'a coffee', hint: 'A regular filter coffee', prefix: 'coffee ',
       icon: '<path d="M5 10h11v4a4 4 0 0 1-4 4H9a4 4 0 0 1-4-4z"/><path d="M16 11h1.2a2.4 2.4 0 0 1 0 4.8H16"/><path d="M8.5 4v2.5M12.5 4v2.5M4 21h13"/>' },
   ];
   const BACKED_KEY = 'terracer-backed'; // the prices this browser reported or vouched for
   const DRINK_KEY = 'terracer-drink'; // the drink whose price the map and the list show
+  const UNCONFIRMED_KEY = 'terracer-unconfirmed'; // changed prices this browser reported that wait for a second visitor
   const OLD_PRICE_DAYS = 120;
   const REPLY_WAIT_MS = 10e3;
   let PRICES = {}, priceBar = null, editing = null, draft = '', saving = null, savingTimer = 0, priceError = null, cardShut = false;
-  let backed = {}, drink = 'beer', drinkNoteTimer = 0;
+  // unconfirmed is { 'venue|item': [cents reported, cents that showed then] }.
+  let backed = {}, unconfirmed = {}, drink = 'beer', drinkNoteTimer = 0;
   try {
     backed = JSON.parse(localStorage.getItem(BACKED_KEY)) || {};
+    unconfirmed = JSON.parse(localStorage.getItem(UNCONFIRMED_KEY)) || {};
     const kept = localStorage.getItem(DRINK_KEY);
     if (ITEMS.some((it) => it.key === kept)) drink = kept;
   } catch { /* storage off */ }
@@ -1966,7 +1971,9 @@
   function priceLine(b) {
     const known = PRICES[b.id] || {};
     const all = ITEMS.filter((it) => known[it.key]).map((it) => `${it.short} <b>${euros(known[it.key][0])}</b>`).join(' · ');
-    return `<div class="more"><span>${all || 'No prices yet'}</span><button class="edit">${all ? 'Edit' : 'Add price'}</button></div>`;
+    if (all) return `<div class="more"><span>${all}</span><button class="edit">Edit</button></div>`;
+    // No price at all: ask for the chosen drink's, and the button goes straight to typing it.
+    return `<div class="more ask"><span>Know what ${ITEMS.find((it) => it.key === drink).ask} costs here?</span><button class="edit">Add price</button></div>`;
   }
 
   // On a wide window the panel is a card at the right of the map that follows
@@ -1977,19 +1984,25 @@
     if (priceBar !== selected && !editing && !saving) openPrices(selected, true);
   }
 
+  // The changed price this browser reported for a venue's drink, while the old one still shows.
+  function ownUnconfirmed(venue, item) {
+    const own = unconfirmed[`${venue}|${item}`], entry = (PRICES[venue] || {})[item];
+    return own && entry && entry[0] === own[1] ? own[0] : null;
+  }
+
   // The card packs a drink into two lines, or one where no price is known.
+  // A price says when it was last reported, and a vouch counts as a report.
   function renderPrices() {
     const known = PRICES[priceBar.id] || {};
     priceHead.textContent = priceBar.n;
     priceList.innerHTML = ITEMS.map((it) => {
       const entry = known[it.key], busy = saving ? ' disabled' : '';
       const mine = entry && backed[`${priceBar.id}|${it.key}`] === entry[0];
-      const when = entry && ago(priceAge(entry[2]));
       const meta = saving === it.key ? 'Saving…'
         : !entry ? 'No price yet'
-        : wide ? (entry[1] ? `${when} · ${entry[1]} ${entry[1] === 1 ? 'agrees' : 'agree'}` : when)
-        : entry[1] ? `Confirmed ${when} · ${entry[1]} ${entry[1] === 1 ? 'person agrees' : 'people agree'}`
-        : `Reported ${when}`;
+        : `Reported ${ago(priceAge(entry[2]))}`;
+      const own = ownUnconfirmed(priceBar.id, it.key);
+      const note = own === null ? '' : `<div class="price-note">Your ${euros(own)}\u00a0€ shows once another visitor reports the same price.</div>`;
       const now = entry ? `<div class="price-now">${euros(entry[0])} €</div>` : wide ? '' : '<div class="price-now none">–</div>';
       const acts = entry
         ? `<button data-act="vouch"${mine || saving ? ' disabled' : ''}>${mine ? 'Saved' : 'Still right'}</button><button data-act="edit"${busy}>Change</button>`
@@ -1999,7 +2012,7 @@
         : wide && !entry ? (saving === it.key ? `<div class="price-meta">${meta}</div>` : `<div class="price-acts">${acts}</div>`)
         : `<div class="price-under"><div class="price-meta">${meta}</div><div class="price-acts">${acts}</div></div>`;
       const error = priceError && priceError.item === it.key ? `<div class="price-error">${esc(priceError.text)}</div>` : '';
-      return `<div class="price-row" data-item="${it.key}"><div class="price-what"><span>${wide ? it.short : it.name}</span><em>${it.hint}</em></div>${now}${second}${error}</div>`;
+      return `<div class="price-row" data-item="${it.key}"><div class="price-what"><span>${wide ? it.short : it.name}</span><em>${it.hint}</em></div>${now}${second}${note}${error}</div>`;
     }).join('');
   }
   // quiet: the card followed the selection, nobody asked for it.
@@ -2069,7 +2082,10 @@
       return;
     }
     editing = null;
-    sendPrice(item, Math.round(value * 100), false);
+    const cents = Math.round(value * 100);
+    // The same change again from this browser would not be a second visitor.
+    if (ownUnconfirmed(priceBar.id, item) === cents) { renderPrices(); syncCard(); return; }
+    sendPrice(item, cents, false);
   });
 
   fromServer('terracer-prices', (all) => {
@@ -2079,16 +2095,21 @@
     requestFrame();
     if (priceBar) renderPrices();
   });
-  // The answer to a price this page sent: the entry as it now stands, or why it was not saved.
-  fromServer('terracer-price', ({ venue, item, entry, error }) => {
+  // The answer to a price this page sent: the entry as it now stands, or why it
+  // was not saved. `waiting` is a changed price that needs a second visitor.
+  fromServer('terracer-price', ({ venue, item, entry, error, waiting: waits }) => {
     if (entry) { (PRICES[venue] = PRICES[venue] || {})[item] = entry; pricesVersion++; requestFrame(); }
     const waiting = priceBar && priceBar.id === venue && saving === item;
     if (waiting) { clearTimeout(savingTimer); saving = null; }
     if (error) {
       if (waiting) priceError = { item, text: error };
     } else if (entry) {
-      backed[`${venue}|${item}`] = entry[0];
-      try { localStorage.setItem(BACKED_KEY, JSON.stringify(backed)); } catch { /* storage off */ }
+      if (waits === undefined) { backed[`${venue}|${item}`] = entry[0]; delete unconfirmed[`${venue}|${item}`]; }
+      else unconfirmed[`${venue}|${item}`] = [waits, entry[0]];
+      try {
+        localStorage.setItem(BACKED_KEY, JSON.stringify(backed));
+        localStorage.setItem(UNCONFIRMED_KEY, JSON.stringify(unconfirmed));
+      } catch { /* storage off */ }
     }
     renderList();
     if (priceBar) renderPrices();

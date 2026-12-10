@@ -136,6 +136,9 @@ html, body { height: 100%; margin: 0; background: #15151a; overscroll-behavior: 
 }
 .more span { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
 .more b { font-weight: 800; color: var(--ink); font-variant-numeric: tabular-nums; }
+/* A venue without prices asks for one */
+.more.ask span { color: var(--ink); }
+.more.ask .edit { background: var(--ink); color: var(--sheet); }
 .edit {
   position: relative; flex: none; height: 22px; padding: 0 10px; border: 0; border-radius: 11px; cursor: pointer;
   background: var(--slot); color: var(--ink); font-size: 12.5px; font-weight: 800;
@@ -168,6 +171,7 @@ html, body { height: 100%; margin: 0; background: #15151a; overscroll-behavior: 
 .price-form span { font-size: 18px; font-weight: 800; margin-right: 4px; }
 .price-row button:focus-visible { outline: 2px solid var(--sun); outline-offset: 2px; }
 .price-error { grid-column: 1 / -1; font-size: 12.5px; font-weight: 800; color: var(--sun); }
+.price-note { grid-column: 1 / -1; font-size: 12.5px; font-weight: 700; color: var(--mut); }
 .prices .board-foot { padding-bottom: calc(14px + env(safe-area-inset-bottom)); }
 
 /* Rows */
@@ -327,8 +331,7 @@ html, body { height: 100%; margin: 0; background: #15151a; overscroll-behavior: 
 #app.wide .prices .price-what em { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 12px; }
 #app.wide .prices .price-now { font-size: 16px; }
 #app.wide .prices .price-under { grid-column: 1 / -1; display: flex; justify-content: space-between; align-items: center; gap: 10px; }
-#app.wide .prices .price-meta { font-size: 12px; }
-#app.wide .prices .price-meta::first-letter { text-transform: uppercase; }
+#app.wide .prices .price-meta, #app.wide .prices .price-note { font-size: 12px; line-height: 1.25; }
 #app.wide .prices .price-acts button, #app.wide .prices .price-form button { height: 26px; padding: 0 10px; border-radius: 13px; font-size: 12px; }
 #app.wide .prices .price-form input { height: 30px; padding: 0 10px; border-radius: 10px; font-size: 15px; }
 #app.wide .prices .price-form span { font-size: 15px; }
