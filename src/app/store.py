@@ -28,7 +28,8 @@ LOCAL_FILE = Path(__file__).resolve().parents[2] / "data" / "local" / "terracer.
 # The price shown for a venue's item is its newest `report` row that is not
 # hidden. `vouches` counts everyone else who saw that price: the vouches made
 # since, and the `pending` rows that waited for it. Hiding a bad report brings
-# back the one before it. `supabase/schema.sql` holds the same queries.
+# back the one before it. `supabase/migrations/` holds the same queries: when
+# one changes here, add a migration that replaces the view.
 CURRENT_PRICES_SQL = """
 select r.venue_id, r.item, r.cents,
   (select count(*) from price_reports v

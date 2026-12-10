@@ -1,5 +1,7 @@
 -- Terracer's tables in Supabase: prices reported by visitors, and the usage log.
--- Run this once in the project's SQL editor. It can be run again safely.
+-- Supabase applies the files in this folder in name order when `main` is pushed
+-- (the project's GitHub link). Change the schema with a new file here, never by
+-- editing one that has already been applied.
 --
 -- Only the app's server reads and writes here, with the project's secret key.
 -- Row level security is on with no policies, so the public keys reach nothing.
@@ -16,9 +18,6 @@ create table if not exists public.price_reports (
   hidden boolean not null default false
 );
 create index if not exists price_reports_venue on public.price_reports (venue_id, item, id);
--- A table made before `pending` rows existed allows two kinds only.
-alter table public.price_reports drop constraint if exists price_reports_kind_check;
-alter table public.price_reports add constraint price_reports_kind_check check (kind in ('report', 'vouch', 'pending'));
 
 create table if not exists public.events (
   id bigint generated always as identity primary key,

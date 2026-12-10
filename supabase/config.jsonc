@@ -1,0 +1,13 @@
+{
+  "$schema": "https://supabase.com/schemas/config/v1.json",
+  // Supabase reads this folder through the project's GitHub link and applies
+  // the files in `migrations/` when `main` is pushed. Everything else keeps
+  // the project's own settings.
+  "project_id": "terracer",
+
+  "db": {
+    "migrations": {
+      "enabled": true
+    }
+  }
+}

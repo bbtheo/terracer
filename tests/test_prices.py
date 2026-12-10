@@ -208,13 +208,31 @@ def test_a_failed_save_leaves_the_price_alone(tmp_path):
     assert book.current("a", "beer")[0] == 750
 
 
-def test_the_schema_file_holds_the_same_price_query():
+def test_the_migrations_hold_the_same_price_queries():
     squeeze = lambda text: " ".join(text.split())  # noqa: E731
-    schema = (REPO / "supabase" / "schema.sql").read_text()
-    assert squeeze(store.CURRENT_PRICES_SQL) in squeeze(schema)
-    assert squeeze(store.WAITING_PRICES_SQL) in squeeze(schema)
+    migrations = [path.read_text() for path in sorted((REPO / "supabase" / "migrations").glob("*.sql"))]
+
+    def newest(view):
+        """The last definition of a view, which is the one the database ends up with."""
+        found = None
+        for text in migrations:
+            start = text.find(f"view public.{view} ")
+            if start >= 0:
+                found = text[start : text.index(";", start)]
+        return found
+
+    assert squeeze(store.CURRENT_PRICES_SQL) in squeeze(newest("current_prices"))
+    assert squeeze(store.WAITING_PRICES_SQL) in squeeze(newest("waiting_prices"))
     for item in prices.ITEMS:
-        assert f"'{item}'" in schema
+        assert f"'{item}'" in "".join(migrations)
+
+
+def test_migrations_are_named_so_they_apply_in_order():
+    names = [path.name for path in (REPO / "supabase" / "migrations").glob("*.sql")]
+    assert names
+    for name in names:
+        stamp, _, rest = name.partition("_")
+        assert len(stamp) == 14 and stamp.isdigit() and rest.endswith(".sql"), name
 
 
 def test_times_round_trip():
