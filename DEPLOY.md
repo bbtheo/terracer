@@ -40,6 +40,52 @@ the deployed runtime.
 Re-deploy after changes by pushing to `main` and clicking **republish** on the
 content item (or enabling auto-republish).
 
+## Prices and the usage log (Supabase)
+
+Visitors' prices and the usage log cannot live in the app's folder, which
+Connect Cloud resets on every deploy. They are kept in a Supabase project.
+
+1. Create a project at [supabase.com](https://supabase.com), in an EU region.
+2. Link it to this repo. Under **Project Settings → Integrations**, find
+   **GitHub Integration**, click **Authorize GitHub** and pick
+   `bbtheo/terracer`. Set **Working directory** to `.`, turn on **Deploy to
+   production** with `main` as the production branch, and click **Enable
+   integration**.
+3. Push `main`. Supabase applies the files in `supabase/migrations/` that the
+   database has not seen yet. Check **Table Editor**: `price_reports` and
+   `events` should be there.
+4. Under **Project Settings → API keys**, copy the project URL and the
+   **secret** key (`sb_secret_...`). The secret key skips row level security,
+   so it belongs only in the server's settings, never in the page.
+5. In Connect Cloud, open the content's settings and add two secret variables:
+   `SUPABASE_URL` (`https://<project>.supabase.co`) and `SUPABASE_KEY`.
+   Republish.
+
+Without the two variables the app still runs and writes to a local SQLite file
+that is lost on the next deploy; the server log says so at startup.
+
+To change the schema, add a file to `supabase/migrations/` named
+`<UTC time as YYYYMMDDHHMMSS>_<what>.sql` and push it to `main`. Do not edit a
+file that has been applied: Supabase runs each file once and skips it after
+that. Each file runs in one transaction, so a failed one changes nothing. To
+try one first, apply the folder to a scratch Postgres with
+`npx supabase db push --remote=<connection string>`. Without the GitHub link
+the same command, given the project's connection string, applies the
+migrations by hand.
+
+Reading the data, in the Supabase table editor or SQL editor:
+
+- `current_prices`: the price now shown per venue and item, with how many
+  others reported the same.
+- `waiting_prices`: changed prices that one visitor reported and that wait for
+  a second visitor to report the same.
+- `price_reports`: every report and vouch. Set `hidden` to true on the rows of
+  a wrong price, its `pending` rows too, and the price before it shows again
+  within a minute.
+- `usage_daily`: visits per day and what was done in them.
+- `usage_venues`: the venues selected most in the last 30 days.
+- `events`: the raw log, one row per event, grouped by `visit` (one page load).
+
 ## Regenerating the data (offline, not needed to deploy)
 
 The sun/shade table is precomputed for **2026, half-hourly 08:00–23:00** on a

@@ -1039,29 +1039,6 @@
     {
       "type": "Feature",
       "properties": {
-        "id": "adzika_georgian_street_kitchen",
-        "name": "Adzika Georgian Street Kitchen",
-        "address": "Toinen linja 7, 00530 Helsinki",
-        "maps_url": "https://www.google.com/maps/search/?api=1&query=60.181477,24.9490837",
-        "amenity": "restaurant",
-        "hours_text": "Mo-Th 11:00-20:00; Fr-Sa 11:00-22:00",
-        "hours_json": "{\"Mon\":[660,1200],\"Tue\":[660,1200],\"Wed\":[660,1200],\"Thu\":[660,1200],\"Fri\":[660,1320],\"Sat\":[660,1320],\"Sun\":null}",
-        "source": "osm",
-        "osm_id": "node/10973435865",
-        "basis": "outdoor_seating",
-        "level": null
-      },
-      "geometry": {
-        "type": "Point",
-        "coordinates": [
-          24.9490837,
-          60.181477
-        ]
-      }
-    },
-    {
-      "type": "Feature",
-      "properties": {
         "id": "alexanderplats",
         "name": "Alexanderplats",
         "address": "Eteläesplanadi 22, 00130 Helsinki",

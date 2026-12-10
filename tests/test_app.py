@@ -211,11 +211,17 @@ def test_payload_json_is_safe_in_a_script_tag():
     assert len(json.loads(text)["bars"]) == len(_payload()["bars"])
 
 
-def test_app_module_defines_app():
+def test_app_module_defines_app(tmp_path, monkeypatch):
+    monkeypatch.delenv("SUPABASE_URL", raising=False)
+    monkeypatch.setenv("TERRACER_DB", str(tmp_path / "terracer.sqlite"))
     m = _load("terracer_app", APP_PATH)
     from shiny import App
 
     assert isinstance(m.app, App)
+    # Prices are taken for the venues on the page, and for those only.
+    venue = _payload()["bars"][0]["id"]
+    assert m.BOOK.submit(venue, "beer", 750, "visit")[0] == "report"
+    assert m.BOOK.snapshot() == {venue: {"beer": m.BOOK.current(venue, "beer")}}
     assert (WWW / "terracer.js").exists() and (WWW / "terracer.css").exists()
     head = "".join(str(dep.head) for dep in m.app_ui.render()["dependencies"])
     assert 'name="format-detection" content="telephone=no"' in head

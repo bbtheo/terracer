@@ -4,6 +4,9 @@ data/raw/
 *.citygml
 *.bak
 
+# Prices and usage log kept locally when no Supabase project is set
+data/local/
+
 # Python
 __pycache__/
 *.py[cod]
@@ -19,3 +22,6 @@ __pycache__/
 
 # OS
 .DS_Store
+
+# Supabase CLI state
+supabase/.temp/

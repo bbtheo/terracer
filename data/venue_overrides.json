@@ -5,7 +5,8 @@
     {"osm_id": "node/4692013487", "name": "Kiska", "reason": "sample point lands on a roof; terrace location unknown"},
     {"osm_id": "node/12860885079", "name": "Meli Cafe & Bakery", "reason": "closed"},
     {"osm_id": "node/4950531549", "name": "Panorama bar", "reason": "inside the ferry terminal in Jätkäsaari"},
-    {"osm_id": "node/4950531550", "name": "Panorama Bistro", "reason": "inside the ferry terminal in Jätkäsaari"}
+    {"osm_id": "node/4950531550", "name": "Panorama Bistro", "reason": "inside the ferry terminal in Jätkäsaari"},
+    {"osm_id": "node/10973435865", "name": "Adzika Georgian Street Kitchen", "reason": "closed for good"}
   ],
   "include": [
     {"osm_id": "way/81295334", "name": "Ravintola Lippa", "reason": "summer terrace on Mustikkamaa, asked for by name"},
