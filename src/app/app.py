@@ -11,6 +11,7 @@ from __future__ import annotations
 
 import hashlib
 import os
+import secrets
 import sys
 import tempfile
 from pathlib import Path
@@ -23,7 +24,10 @@ from shiny import App, reactive, ui
 # Import the pure data layer robustly whether launched as a script or a module.
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import data as D  # noqa: E402
+import prices  # noqa: E402
+import store  # noqa: E402
 import sunshine  # noqa: E402
+import usage  # noqa: E402
 
 WWW = Path(__file__).resolve().parent / "www"
 FONT_URL = "https://fonts.googleapis.com/css2?family=Nunito:wght@600;700;800&display=swap"
@@ -100,12 +104,79 @@ async def _recent_sunshine() -> dict[str, str]:
     return _recent
 
 
+STORE = store.open_store()
+BOOK = prices.PriceBook(STORE, {bar["id"] for bar in D.build_payload()["bars"]})
+
+
 def server(input, output, session):
+    # One page load. The id never leaves the server, so visits cannot be linked.
+    visit = secrets.token_hex(8)
+    started = time.time()
+    logged = 0
+
+    async def log(rows: list[dict], last: bool = False) -> None:
+        """Add rows to the usage log, up to a limit per visit that only the
+        closing row may pass. A failure costs the rows, never the page."""
+        nonlocal logged
+        if not last:
+            rows = rows[: max(0, usage.MAX_PER_VISIT - logged)]
+        if not rows:
+            return
+        logged += len(rows)
+        try:
+            await asyncio.to_thread(STORE.add_events, rows)
+        except Exception as error:
+            print(f"Could not write the usage log: {error}", file=sys.stderr)
+
     @reactive.effect
     async def send_recent_sunshine():
         days = await _recent_sunshine()
         if days:
             await session.send_custom_message("terracer-sunshine", days)
+
+    @reactive.effect
+    async def send_prices():
+        try:
+            snapshot = await asyncio.to_thread(BOOK.snapshot)
+        except Exception as error:  # the page still works without prices
+            print(f"Could not read the prices: {error}", file=sys.stderr)
+            return
+        await session.send_custom_message("terracer-prices", snapshot)
+
+    @reactive.effect
+    @reactive.event(input.terracer_price)
+    async def save_price():
+        """A price or a vouch from the page: {venue, item, cents, vouch}."""
+        sent = input.terracer_price()
+        sent = sent if isinstance(sent, dict) else {}
+        venue, item, cents = sent.get("venue"), sent.get("item"), sent.get("cents")
+        reply = {"venue": venue, "item": item}
+        try:
+            kind, entry = await asyncio.to_thread(BOOK.submit, venue, item, cents, visit, bool(sent.get("vouch")))
+            reply["entry"] = entry
+            if kind != "same":
+                await log([usage.row(visit, "price", {"venue": venue, "item": item, "cents": cents, "kind": kind}, time.time())])
+        except prices.Rejected as error:
+            reply["error"] = str(error)
+            if isinstance(venue, str) and isinstance(item, str):
+                reply["entry"] = BOOK.current(venue, item)
+            await log([usage.row(visit, "price_rejected", {"reason": str(error)}, time.time())])
+        except Exception as error:
+            print(f"Could not save a price: {error}", file=sys.stderr)
+            reply["error"] = "Could not save the price, try again"
+        await session.send_custom_message("terracer-price", reply)
+
+    @reactive.effect
+    @reactive.event(input.terracer_events)
+    async def save_events():
+        await log(usage.clean(input.terracer_events(), visit, started, time.time(), usage.MAX_PER_VISIT - logged))
+
+    async def ended():
+        BOOK.forget(visit)
+        now = time.time()
+        await log([usage.row(visit, "end", {"seconds": round(now - started)}, now)], last=True)
+
+    session.on_ended(ended)
 
 
 app = App(app_ui, server, static_assets=STATIC)

@@ -406,6 +406,7 @@
     <div class="credit">© City of Helsinki, HSY, OpenStreetMap, FMI</div>
     <button class="locate" aria-label="Show where I am"><svg width="18" height="18" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"><path d="M14 2L2 7.2l5.3 1.5L8.8 14z"/></svg></button>
     <div class="locate-note" hidden></div>
+    <div class="drinks"><div class="drink-note" hidden></div><button class="drink" aria-haspopup="true" aria-expanded="false"></button><div class="drink-menu" hidden></div></div>
     <div class="sheet">
       <button class="stats round" aria-label="Sunniest terraces"><svg width="20" height="20" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M3.5 14V8.5M8 14V3M12.5 14v-3.5"/></svg></button>
       <button class="pill" aria-label="Drag sideways to change the value, or up and down to resize the table. Arrow keys also work."></button>
@@ -429,6 +430,12 @@
       <div class="range"><div class="range-line"></div><button class="range-pill" aria-label="Drag to change the time range"></button><div class="range-stops"></div></div>
       <div class="board-axis"><span></span><span></span></div>
       <div class="board-list"></div>
+    </div>
+    <div class="board prices" hidden>
+      <button class="board-close round" aria-label="Back to the table"><svg width="18" height="18" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M3.5 3.5l9 9M12.5 3.5l-9 9"/></svg></button>
+      <div class="board-head"><h2></h2><div class="board-sub">Prices reported by visitors</div></div>
+      <div class="price-list"></div>
+      <div class="board-foot">Prices come from visitors and can be out of date. Terracer counts how the page is used, without cookies or anything that identifies you.</div>
     </div>`;
   const $ = (q) => app.querySelector(q);
   const canvas = $('.map'), sheet = $('.sheet'), pill = $('.pill'), column = $('.column'), neck = $('.neck');
@@ -436,8 +443,59 @@
   const dateButton = $('.date'), todayButton = $('.today'), hrow = $('.hrow'), countLabel = $('.count');
   const statsButton = $('.stats'), noForecastNote = $('.no-forecast');
   const locateButton = $('.locate'), locateNote = $('.locate-note');
+  const drinks = $('.drinks'), drinkButton = $('.drink'), drinkMenu = $('.drink-menu'), drinkNote = $('.drink-note');
   const timebar = $('.timebar'), tbHead = $('.tb-head'), dateButtons = $('.date-buttons'), trackWrap = $('.track-wrap');
   const board = $('.board'), rangeBox = $('.range'), rangePill = $('.range-pill'), rangeStops = $('.range-stops'), boardList = $('.board-list');
+  const pricePanel = $('.prices'), priceHead = $('.prices h2'), priceList = $('.price-list');
+
+  // --- Server ---------------------------------------------------------------
+  // The page needs its server only for prices, the usage log and the latest
+  // sunshine. Both ways wait until Shiny is up.
+  const toServer = (name, value) => {
+    if (window.Shiny && window.Shiny.setInputValue) window.Shiny.setInputValue(name, value, { priority: 'event' });
+    else setTimeout(() => toServer(name, value), 200);
+  };
+  const fromServer = (name, handle) => {
+    if (window.Shiny && window.Shiny.addCustomMessageHandler) window.Shiny.addCustomMessageHandler(name, handle);
+    else setTimeout(() => fromServer(name, handle), 50);
+  };
+
+  // --- Usage log ------------------------------------------------------------
+  // Counts what is done on the page without saying who did it: nothing is
+  // kept in the browser for it, and the server stores no address.
+  const OPENED = performance.now();
+  const LOG_EVERY_MS = 4000;
+  let outbox = [], outboxTimer = 0;
+  const resting = new Map(), lastLogged = new Map();
+  function sendLog() {
+    clearTimeout(outboxTimer);
+    outboxTimer = 0;
+    if (outbox.length) toServer('terracer_events', outbox);
+    outbox = [];
+  }
+  function log(name, detail = {}) {
+    outbox.push({ n: name, t: Math.round((performance.now() - OPENED) / 1000), d: detail });
+    if (!outboxTimer) outboxTimer = setTimeout(sendLog, LOG_EVERY_MS);
+  }
+  // For values that change in runs, like the time under a drag: only where
+  // one comes to rest is logged, and only if that differs from the last time.
+  function logRested(name) {
+    const text = JSON.stringify(resting.get(name).detail);
+    clearTimeout(resting.get(name).timer);
+    resting.delete(name);
+    if (text === lastLogged.get(name)) return;
+    lastLogged.set(name, text);
+    log(name, JSON.parse(text));
+  }
+  function logAtRest(name, detail, wait = 1500) {
+    if (resting.has(name)) clearTimeout(resting.get(name).timer);
+    resting.set(name, { detail, timer: setTimeout(() => logRested(name), wait) });
+  }
+  document.addEventListener('visibilitychange', () => {
+    if (!document.hidden) return;
+    for (const name of [...resting.keys()]) logRested(name);
+    sendLog();
+  });
   const ctx = canvas.getContext('2d');
   // The map is painted from three layers, so colours can ease every frame
   // without redrawing geometry: shadows (per sun position), water, and
@@ -467,6 +525,7 @@
   const TREE_SHADE_M = 120;
   const FLECK_TILE_M = 32, FLECK_PX_PER_M = 4;
   const ROW_H = 48; // keep in step with .list .row in terracer.css
+  const ROW_MORE = 30; // added to the selected row for its prices, as in .list .row.on
   const ROW_MARGIN = 8; // rows kept rendered past each edge of the list
   const MIN_VIEW_PX = 120; // a smaller map is a sliver, so the table keeps its bars
   const SETTLE_MS = 120;
@@ -476,13 +535,14 @@
   const VIEW_KEY = 'terracer-view';
   const SNAP_PX = 70;
   const MINI_H = 50;
-  const FULL_TABLE_PAD = 74; // keeps the pill clear of the round button
+  const FULL_TABLE_PAD = 82; // the full list keeps the pill 8 px under the round buttons, the gap between the two of them
 
   // Wide windows: the map edge to edge, the list as a floating card on the
   // left and the time on a bar along the bottom of the map.
   const WIDE = matchMedia('(min-width: 900px) and (min-height: 560px)');
   const LIST_ROOM = 432; // card width plus its margins, keep in step with terracer.css
   const TIMEBAR_ROOM = 112;
+  const CARD_ROOM = 352; // the price card's width plus its margins, keep in step with terracer.css
   let wide = null;
   let W = 0, H = 0, MID = 0, MAP_TOP = 0, maxZoom = 5;
   let doy = TODAY, slot = NOW_SLOT, picking = false;
@@ -611,10 +671,16 @@
 
   const cardHeight = () => (picking ? 50 + 52 : 44 + 20) + MINI_H + 4;
   const viewCentreY = () => (wide ? (H - TIMEBAR_ROOM) / 2 : top / 2 + 8);
-  const viewCentreX = () => (wide ? (LIST_ROOM + W) / 2 : W / 2);
+  const viewCentreX = () => (wide ? (LIST_ROOM + W - CARD_ROOM) / 2 : W / 2); // between the list and the price card
   const visibleBottom = () => (top >= MAP_TOP - 100 ? H : top);
-  const clampCx = (x) => { const a = X0 + viewCentreX() * zoom, b = X1 - (W - viewCentreX()) * zoom; return a < b ? clamp(x, a, b) : (a + b) / 2; };
-  const clampCy = (y) => { const a = Y0 + (visibleBottom() - viewCentreY()) * zoom, b = Y1 - viewCentreY() * zoom; return a < b ? clamp(y, a, b) : (a + b) / 2; };
+  // The map can be moved until its edge meets the edge of what is in sight. On
+  // a wide window that is the list card on the left and the time bar below,
+  // so the venues at the west and south edges come out from under them.
+  const clearLeft = () => (wide ? LIST_ROOM : 0);
+  const clearRight = () => (wide ? W - CARD_ROOM : W);
+  const clearBottom = () => (wide ? H - TIMEBAR_ROOM : visibleBottom());
+  const clampCx = (x) => { const a = X0 + (viewCentreX() - clearLeft()) * zoom, b = X1 - (clearRight() - viewCentreX()) * zoom; return a < b ? clamp(x, a, b) : (a + b) / 2; };
+  const clampCy = (y) => { const a = Y0 + (clearBottom() - viewCentreY()) * zoom, b = Y1 - viewCentreY() * zoom; return a < b ? clamp(y, a, b) : (a + b) / 2; };
   const px = (x) => viewCentreX() + (x - cx) / zoom;
   const py = (y) => viewCentreY() - (y - cy) / zoom;
 
@@ -656,6 +722,11 @@
     const mapShown = clamp((top - 60) / 40, 0, 1);
     locateButton.style.opacity = locateNote.style.opacity = mapShown;
     locateButton.style.pointerEvents = mapShown > 0.9 ? 'auto' : 'none';
+    // The drink button is on the map too, and beside the leaderboard button once the list covers the map.
+    const up = top < 50, drinksShown = up ? statsShown : mapShown;
+    if ((drinks.parentElement === sheet) !== up) (up ? sheet : app).append(drinks);
+    drinks.style.opacity = drinksShown;
+    drinks.style.pointerEvents = drinksShown > 0.9 ? 'auto' : 'none';
     sheet.style.borderRadius = `${28 * nearTop}px ${28 * nearTop}px ${24 * e}px ${24 * e}px`;
     mini.style.height = `${MINI_H * e}px`;
     mini.style.opacity = e;
@@ -789,11 +860,27 @@
     const g = shadowMask.g;
     g.clearRect(0, 0, maskW(), maskH());
     g.fillStyle = shadowMask.colour = P.shade;
-    if (altitude <= 0.3) { g.fillRect(0, 0, maskW(), maskH()); return; }
+    const [k, ox, oy] = maskTransform();
+    if (altitude <= 0.3) {
+      // Night shades the land only: the map and the land north of it. The open
+      // water past the other edges keeps the colour of the water on the map.
+      const far = 4 * NORTH_DEPTH_M;
+      g.beginPath();
+      g.rect(ox + X0 * k, oy - Y1 * k, (X1 - X0) * k, (Y1 - Y0) * k);
+      for (const [a, b] of NORTH) {
+        g.moveTo(ox + a * k, oy - Y1 * k + 0.5);
+        g.lineTo(ox + (a - far) * k, oy - (Y1 + far) * k);
+        g.lineTo(ox + (b + far) * k, oy - (Y1 + far) * k);
+        g.lineTo(ox + b * k, oy - Y1 * k + 0.5);
+        g.closePath();
+      }
+      g.fill();
+      return;
+    }
     const perMetre = 1 / Math.tan((altitude * Math.PI) / 180);
     const sx = -Math.sin((azimuth * Math.PI) / 180), sy = -Math.cos((azimuth * Math.PI) / 180);
     const [left, south, right, north] = maskBox();
-    const reach = MAX_SHADOW_M + 10, [k, ox, oy] = maskTransform();
+    const reach = MAX_SHADOW_M + 10;
     const smallest = minArea(mask.zoom), hulls = mask.zoom >= HULL_ZOOM;
     // A path per building: one path for all of them would overlap itself
     // everywhere, which is slow to fill. Far out, each shadow is one convex
@@ -1040,12 +1127,129 @@
   const dotScale = () => clamp(Math.sqrt(DEFAULT_ZOOM / zoom), 0.42, 1);
   function drawDots() {
     const [left, south, right, north] = viewBox(VB);
-    const margin = 20 * zoom, s = dotScale();
+    const margin = 60 * zoom, s = dotScale();
     const near = query(BAR_GRID, left - margin, south - margin, right + margin, north + margin, found);
+    const priced = zoom <= PRICE_ZOOM ? layoutMarks() : null;
+    const draw = (b, sunny, isSelected) => {
+      const m = priced && priced.get(b);
+      if (m && m.pill) { drawPill(b, m.text, sunny, isSelected); return; }
+      drawDot(b, isSelected ? Math.max(s, 0.8) : s, sunny, isSelected);
+      if (m) drawTag(b, m, sunny);
+    };
     // Sunny dots go on top, then the selected one.
-    for (const b of near) if (b !== selected && !isSunny(b, slot)) drawDot(b, s, false);
-    for (const b of near) if (b !== selected && isSunny(b, slot)) drawDot(b, s, true);
-    if (selected) drawDot(selected, Math.max(s, 0.8), isSunny(selected, slot), true);
+    for (const b of near) if (b !== selected && !isSunny(b, slot)) draw(b, false, false);
+    for (const b of near) if (b !== selected && isSunny(b, slot)) draw(b, true, false);
+    if (selected) draw(selected, isSunny(selected, slot), true);
+  }
+
+  // Zoomed in, an open venue with a beer price is marked by the price itself.
+  // A closed one stays a plain dot. Where
+  // two markers would touch, both stay dots with the price on a tag beside
+  // them, on whichever side is free. A tag with no free side is left out, so
+  // a crowded corner shows plain dots until the map is zoomed in further.
+  const PRICE_ZOOM = 1.3; // metres per CSS pixel
+  const PILL_H = 19, PILL_PAD = 12, SELECTED_PILL_H = 24, SELECTED_PILL_PAD = 16;
+  const TAG_H = 17, TAG_PAD = 10, TAG_GAP = 5, TAG_ARROW = 4;
+  const DOT_BOX = 9, SELECTED_DOT_BOX = 12; // half a dot's box, with its outline
+  const PRICE_FONT = '800 11px Nunito, system-ui', SELECTED_PRICE_FONT = '800 12.5px Nunito, system-ui', LABEL_FONT = '800 13px Nunito, system-ui';
+  const shownPrice = (b) => { const known = PRICES[b.id]; return known && known[drink] ? known[drink][0] : null; };
+  const touches = (p, q) => Math.abs(p.X - q.X) < p.w + q.w && Math.abs(p.Y - q.Y) < p.h + q.h;
+  let markLayout = new Map(), marksKey = '', pricesVersion = 0;
+  function layoutMarks() {
+    const key = `${zoom} ${pricesVersion} ${drink} ${selected ? selected.id : ''} ${doy} ${slot}`;
+    if (key === marksKey) return markLayout;
+    marksKey = key;
+    const marks = markLayout = new Map();
+    // Each venue's marker as a box in screen pixels from the map's origin: X and Y
+    // are its centre, w and h half its size. The layout is the same wherever the map is panned.
+    const boxes = [];
+    for (const b of BARS) {
+      const cents = isOpen(b, slot) ? shownPrice(b) : null, on = b === selected, X = b.x / zoom, Y = -b.y / zoom;
+      const dot = on ? SELECTED_DOT_BOX : DOT_BOX;
+      if (cents === null) { boxes.push({ b, X, Y, w: dot, h: dot, dot, text: null }); continue; }
+      const text = euros(cents);
+      ctx.font = on ? SELECTED_PRICE_FONT : PRICE_FONT;
+      const width = ctx.measureText(text).width;
+      boxes.push({ b, X, Y, w: (width + (on ? SELECTED_PILL_PAD : PILL_PAD)) / 2 + 1, h: (on ? SELECTED_PILL_H : PILL_H) / 2 + 1, dot, text, on, width });
+    }
+    // The selected venue's name sits above its marker and covers what is under it.
+    if (selected) {
+      ctx.font = LABEL_FONT;
+      boxes.push({ X: selected.x / zoom, Y: -selected.y / zoom - 28, w: ctx.measureText(selected.n).width / 2 + 9, h: 13, text: null });
+    }
+    const taken = [], crowded = [];
+    for (const p of boxes) {
+      if (p.text === null) { taken.push(p); continue; }
+      if (boxes.some((q) => q !== p && touches(p, q))) crowded.push(p);
+      else { marks.set(p.b, { pill: true, text: p.text }); taken.push(p); }
+    }
+    for (const p of crowded) taken.push({ b: p.b, X: p.X, Y: p.Y, w: p.dot, h: p.dot });
+    // The selected venue picks its side first. Its name sits above it, so its tag never does.
+    crowded.sort((p, q) => !!q.on - !!p.on);
+    ctx.font = PRICE_FONT;
+    for (const p of crowded) {
+      const w = (ctx.measureText(p.text).width + TAG_PAD) / 2, h = TAG_H / 2, reach = p.dot + TAG_GAP;
+      const sides = [[reach + w, 0], [-reach - w, 0], [0, reach + h], [0, -reach - h]];
+      for (const [dx, dy] of p.on ? sides.slice(0, 3) : sides) {
+        const tag = { X: p.X + dx, Y: p.Y + dy, w: w + 1, h: h + 1 };
+        if (taken.some((q) => q.b !== p.b && touches(tag, q))) continue;
+        taken.push(tag);
+        marks.set(p.b, { pill: false, text: p.text, dx, dy, w: 2 * w, h: 2 * h });
+        break;
+      }
+    }
+    return marks;
+  }
+
+  function drawPill(b, text, sunny, isSelected) {
+    const X = px(b.x), Y = py(b.y);
+    ctx.font = isSelected ? SELECTED_PRICE_FONT : PRICE_FONT;
+    const w = ctx.measureText(text).width + (isSelected ? SELECTED_PILL_PAD : PILL_PAD), h = isSelected ? SELECTED_PILL_H : PILL_H;
+    ctx.beginPath();
+    ctx.roundRect(X - w / 2, Y - h / 2, w, h, h / 2);
+    ctx.fillStyle = sunny ? P.sun : P.dot;
+    ctx.fill();
+    ctx.lineWidth = isSelected ? 3 : 2;
+    ctx.strokeStyle = '#FFFFFF';
+    ctx.stroke();
+    ctx.fillStyle = '#FFFFFF';
+    ctx.textBaseline = 'middle';
+    ctx.textAlign = 'center';
+    ctx.fillText(text, X, Y + 0.5);
+  }
+  // A tag takes its dot's colour and points at it with a small arrow.
+  function drawTag(b, m, sunny) {
+    const X = px(b.x) + m.dx, Y = py(b.y) + m.dy, w = m.w / 2, h = m.h / 2;
+    const sx = -Math.sign(m.dx), sy = -Math.sign(m.dy); // towards the dot
+    const box = () => { ctx.beginPath(); ctx.roundRect(X - w, Y - h, m.w, m.h, 6); };
+    // The arrow's base sits on the side facing the dot, well inside the box, so the two always overlap.
+    const arrow = () => {
+      const bx = X + sx * (w - 3), by = Y + sy * (h - 3);
+      ctx.beginPath();
+      ctx.moveTo(bx + sy * 5.5, by + sx * 5.5);
+      ctx.lineTo(bx + sx * (TAG_ARROW + 3), by + sy * (TAG_ARROW + 3));
+      ctx.lineTo(bx - sy * 5.5, by - sx * 5.5);
+      ctx.closePath();
+    };
+    // Both outlines first, then both fills, each shape on its own. Filled as one
+    // path, an arrow wound the other way from the box left a gap where they overlap.
+    ctx.lineWidth = 3;
+    ctx.lineJoin = 'round';
+    ctx.strokeStyle = '#FFFFFF';
+    box();
+    ctx.stroke();
+    arrow();
+    ctx.stroke();
+    ctx.fillStyle = sunny ? P.sun : P.dot;
+    box();
+    ctx.fill();
+    arrow();
+    ctx.fill();
+    ctx.font = PRICE_FONT;
+    ctx.fillStyle = '#FFFFFF';
+    ctx.textBaseline = 'middle';
+    ctx.textAlign = 'center';
+    ctx.fillText(m.text, X, Y + 0.5);
   }
 
   function drawDot(b, s, sunny, isSelected = false) {
@@ -1064,7 +1268,7 @@
     if (!selected) return;
     const dotX = px(selected.x), dotY = py(selected.y);
     if (dotX < -10 || dotX > W + 10 || dotY < -10 || dotY > top + 10) return;
-    ctx.font = '800 13px Nunito, system-ui';
+    ctx.font = LABEL_FONT;
     const labelW = ctx.measureText(selected.n).width + 16;
     const labelX = clamp(dotX - labelW / 2, 6, W - labelW - 6);
     const labelY = dotY - 40 < 8 ? dotY + 16 : dotY - 40;
@@ -1094,9 +1298,15 @@
       const last = j === N - 1 || !isSunny(b, j + 1) ? ' last' : '';
       return `<i class="sun${first}${last}${past}" style="--f:${sky[j] ?? 1}"></i>`;
     }).join('');
-    const place = i === undefined ? '' : ` data-i="${i}" style="top:${i * ROW_H}px"`;
-    return `<div class="row${b === selected ? ' on' : ''}"${place}><div class="title"><span>${esc(b.n)}</span><em>${note}</em></div><div class="strip">${cells}</div></div>`;
+    // Rows carry one price as plain text beside the note. On a phone the
+    // selected row opens up to show every price; a wide window has the price card for that.
+    const inList = i !== undefined, open = inList && b === selected && !wide;
+    const place = inList ? ` data-i="${i}" style="top:${rowTop(i)}px"` : '';
+    return `<div class="row${b === selected ? ' on' : ''}"${place}><div class="title"><span>${esc(b.n)}</span><em>${open ? note : pricedNote(b, note)}</em></div><div class="strip">${cells}</div>${open ? priceLine(b) : ''}</div>`;
   }
+
+  // Rows below the selected one sit lower by the room its prices take.
+  const rowTop = (i) => i * ROW_H + (!wide && selected && rowOf.has(selected) && i > rowOf.get(selected) ? ROW_MORE : 0);
 
   // Only the rows in sight, plus a margin, exist; scrolling fills in the rest.
   const EMPTY = '<div class="empty">No terraces in view</div>';
@@ -1112,10 +1322,11 @@
     rows.innerHTML = order.length ? html : EMPTY;
   }
   function renderList(scrollTo) {
-    rows.style.height = `${order.length * ROW_H}px`;
+    rows.style.height = `${rowTop(order.length)}px`;
     if (scrollTo !== undefined) list.scrollTop = scrollTo;
     renderRows(true);
     mini.innerHTML = selected ? rowHtml(selected) : EMPTY;
+    syncCard();
   }
 
   function renderLabels() {
@@ -1248,6 +1459,10 @@
     const next = barsInView();
     const ranking = rank(next);
     inView = next;
+    logAtRest('view', {
+      layout: wide ? 'wide' : top > MAP_TOP - 1 ? 'map' : 'split', zoom: +zoom.toFixed(1), venues: next.length,
+      x: Math.round((cx + DATA.origin[0]) / 100) * 100, y: Math.round((cy + DATA.origin[1]) / 100) * 100,
+    }, 3000);
     renderLabels();
     if (ranking.length === order.length && ranking.every((b, i) => b === order[i])) { revealPending(); return; }
     // A selected row in sight stays where it is on screen; otherwise start from the top.
@@ -1294,12 +1509,18 @@
   // Rows only re-sort on release, so they don't jump under a dragging finger.
   function settle() {
     requestFrame(); // the trees catch up with the sun once the drag is over
-    if (picking) { rest = doy; return; }
+    if (picking) { rest = doy; logAtRest('date', { date: isoDate(dateOf(doy)), ahead: dayDiff(doy, TODAY) }); return; }
+    logAtRest('time', { time: fmt(SLOTS[slot]) });
     setOrder(rank(inView));
     renderList();
   }
   function selectBar(b, fromMap) {
+    log('select', { venue: b.id, name: b.n, from: fromMap ? 'map' : 'list' });
+    // The row that was open closes; a tapped row below it must not slide out from under the finger.
+    const before = rowOf.has(b) ? rowTop(rowOf.get(b)) : 0;
     selected = b;
+    cardShut = false;
+    if (!fromMap && rowOf.has(b)) list.scrollTop += rowTop(rowOf.get(b)) - before;
     cxTarget = clampCx(b.x);
     cyTarget = clampCy(b.y);
     if (fromMap) reveal = b;
@@ -1471,7 +1692,9 @@
   }
   // On a wide window the arrow keys move the time from anywhere on the page.
   document.addEventListener('keydown', (e) => {
-    if (!wide || e.defaultPrevented || !board.hidden || e.altKey || e.ctrlKey || e.metaKey) return;
+    if (e.key === 'Escape' && !drinkMenu.hidden) { openDrinks(false); return; }
+    if (e.key === 'Escape' && !pricePanel.hidden) { if (editing) editPrice(null); else shutPrices(); return; }
+    if (!wide || e.defaultPrevented || !board.hidden || editing || e.altKey || e.ctrlKey || e.metaKey) return;
     if (e.key !== 'ArrowLeft' && e.key !== 'ArrowRight') return;
     e.preventDefault();
     stepValue(e.key === 'ArrowLeft' ? -1 : 1);
@@ -1492,13 +1715,15 @@
 
   dateButton.addEventListener('click', () => setPicking(!picking));
   statsButton.addEventListener('click', openBoard);
-  $('.board-close').addEventListener('click', () => { board.hidden = true; });
+  board.querySelector('.board-close').addEventListener('click', () => { board.hidden = true; });
   todayButton.addEventListener('click', () => { setDay(TODAY); settle(); });
 
   list.addEventListener('click', (e) => {
     if (suppressRowTap) { suppressRowTap = false; return; }
     const row = e.target.closest('.row');
-    if (row && order[row.dataset.i]) selectBar(order[row.dataset.i], false);
+    if (!row || !order[row.dataset.i]) return;
+    const bar = order[row.dataset.i];
+    if (e.target.closest('.edit')) openPrices(bar); else selectBar(bar, false);
   });
   list.addEventListener('scroll', () => renderRows(false), { passive: true });
 
@@ -1583,6 +1808,11 @@
       const q = (px(b.x) - p.x) ** 2 + (py(b.y) - p.y) ** 2;
       if (q < bestDist) { bestDist = q; best = b; }
     }
+    if (!best && zoom <= PRICE_ZOOM) {
+      for (const [b, m] of layoutMarks()) {
+        if (!m.pill && Math.abs(px(b.x) + m.dx - p.x) < m.w / 2 + 4 && Math.abs(py(b.y) + m.dy - p.y) < m.h / 2 + 4) { best = b; break; }
+      }
+    }
     if (best) selectBar(best, true);
   };
   canvas.addEventListener('pointerup', endPointer);
@@ -1659,8 +1889,13 @@
     boardList.innerHTML = rows.map((r, i) => `<div class="board-row"><span class="rank${i < 3 ? ' lead' : ''}">${i + 1}</span><div><div class="title"><span>${esc(r.name)}</span><em>${fmtHours(r.total)}</em></div><div class="cells">${r.cells.map((c) => (c > 0 ? `<i style="opacity:${(0.3 + (0.7 * c) / peak).toFixed(2)}"></i>` : '<i class="none"></i>')).join('')}</div></div></div>`).join('')
       + `<div class="board-foot">${empty ? `${empty} ${empty === 1 ? 'terrace' : 'terraces'} had no open sun. ` : ''}${unknown ? `${unknown} left out because their opening hours are unknown. ` : ''}Sunshine measured at Kumpula by FMI.</div>`;
   }
-  function openBoard() { board.hidden = false; renderBoard(); }
-  function setRange(key) { boardRange = key; boardList.scrollTop = 0; renderBoard(); }
+  function openBoard() { board.hidden = false; renderBoard(); log('board', { range: boardRange }); }
+  function setRange(key) {
+    if (key !== boardRange) log('board', { range: key });
+    boardRange = key;
+    boardList.scrollTop = 0;
+    renderBoard();
+  }
 
   rangeStops.addEventListener('click', (e) => { const b = e.target.closest('button'); if (b) setRange(b.dataset.range); });
   rangePill.addEventListener('pointerdown', (e) => {
@@ -1690,6 +1925,221 @@
     if (!board.hidden) renderBoard();
   }
 
+  // --- Prices ---------------------------------------------------------------
+  // Visitors report what a drink costs and vouch for prices that still hold.
+  // PRICES is { venue id: { item: [cents, vouches, confirmed (s since 1970)] } }.
+  const ITEMS = [
+    { key: 'beer', name: 'Beer', short: 'Beer', hint: '0.5 l, the cheapest on tap', prefix: 'beer ',
+      icon: '<path d="M6 8h9v10a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2z"/><path d="M15 10.5h1.5a2 2 0 0 1 2 2v1.5a2 2 0 0 1-2 2H15"/><path d="M6 8a2.6 2.6 0 0 1 1.6-4.4 3.2 3.2 0 0 1 5.8 0A2.6 2.6 0 0 1 15 8"/>' },
+    { key: 'long_drink', name: 'Long drink or cider', short: 'Long drink', hint: 'The cheapest, tap or can', prefix: 'long drink ',
+      icon: '<path d="M7.5 7h9l-1 13h-7z"/><path d="M8 12h8"/><path d="M12.5 12l2-9 2.5-.5"/>' },
+    { key: 'wine', name: 'Wine', short: 'Wine', hint: '12 cl, the cheapest glass', prefix: 'wine ',
+      icon: '<path d="M7.5 3h9c0 5.5-1.8 8.5-4.5 8.5S7.5 8.5 7.5 3z"/><path d="M12 11.5V20M8.5 20.5h7"/>' },
+    { key: 'coffee', name: 'Coffee', short: 'Coffee', hint: 'A regular filter coffee', prefix: 'coffee ',
+      icon: '<path d="M5 10h11v4a4 4 0 0 1-4 4H9a4 4 0 0 1-4-4z"/><path d="M16 11h1.2a2.4 2.4 0 0 1 0 4.8H16"/><path d="M8.5 4v2.5M12.5 4v2.5M4 21h13"/>' },
+  ];
+  const BACKED_KEY = 'terracer-backed'; // the prices this browser reported or vouched for
+  const DRINK_KEY = 'terracer-drink'; // the drink whose price the map and the list show
+  const OLD_PRICE_DAYS = 120;
+  const REPLY_WAIT_MS = 10e3;
+  let PRICES = {}, priceBar = null, editing = null, draft = '', saving = null, savingTimer = 0, priceError = null, cardShut = false;
+  let backed = {}, drink = 'beer', drinkNoteTimer = 0;
+  try {
+    backed = JSON.parse(localStorage.getItem(BACKED_KEY)) || {};
+    const kept = localStorage.getItem(DRINK_KEY);
+    if (ITEMS.some((it) => it.key === kept)) drink = kept;
+  } catch { /* storage off */ }
+
+  const euros = (cents) => (cents / 100).toFixed(2).replace('.', ',');
+  const priceAge = (seconds) => daysBetween(new Date(seconds * 1000), new Date());
+  const ago = (days) => (days < 1 ? 'today' : days < 2 ? 'yesterday' : days < 14 ? `${days} days ago` : days < 63 ? `${Math.round(days / 7)} weeks ago` : `${Math.round(days / 30)} months ago`);
+
+  // A row carries the chosen drink's price, or failing that the first other one known, with its name.
+  function pricedNote(b, note) {
+    const known = PRICES[b.id];
+    const item = known && (ITEMS.find((it) => it.key === drink && known[drink]) || ITEMS.find((it) => known[it.key]));
+    if (!item) return note;
+    const [cents, , confirmed] = known[item.key];
+    return `<b${priceAge(confirmed) > OLD_PRICE_DAYS ? ' class="old"' : ''}>${item.key === drink ? '' : item.prefix}${euros(cents)}\u00a0€</b> · ${note}`;
+  }
+  // The selected row lists them all, with the way in to change them.
+  function priceLine(b) {
+    const known = PRICES[b.id] || {};
+    const all = ITEMS.filter((it) => known[it.key]).map((it) => `${it.short} <b>${euros(known[it.key][0])}</b>`).join(' · ');
+    return `<div class="more"><span>${all || 'No prices yet'}</span><button class="edit">${all ? 'Edit' : 'Add price'}</button></div>`;
+  }
+
+  // On a wide window the panel is a card at the right of the map that follows
+  // the selected venue until it is closed. Picking a venue brings it back.
+  function syncCard() {
+    if (!wide) return;
+    if (!selected || cardShut) { if (priceBar) closePrices(); return; }
+    if (priceBar !== selected && !editing && !saving) openPrices(selected, true);
+  }
+
+  // The card packs a drink into two lines, or one where no price is known.
+  function renderPrices() {
+    const known = PRICES[priceBar.id] || {};
+    priceHead.textContent = priceBar.n;
+    priceList.innerHTML = ITEMS.map((it) => {
+      const entry = known[it.key], busy = saving ? ' disabled' : '';
+      const mine = entry && backed[`${priceBar.id}|${it.key}`] === entry[0];
+      const when = entry && ago(priceAge(entry[2]));
+      const meta = saving === it.key ? 'Saving…'
+        : !entry ? 'No price yet'
+        : wide ? (entry[1] ? `${when} · ${entry[1]} ${entry[1] === 1 ? 'agrees' : 'agree'}` : when)
+        : entry[1] ? `Confirmed ${when} · ${entry[1]} ${entry[1] === 1 ? 'person agrees' : 'people agree'}`
+        : `Reported ${when}`;
+      const now = entry ? `<div class="price-now">${euros(entry[0])} €</div>` : wide ? '' : '<div class="price-now none">–</div>';
+      const acts = entry
+        ? `<button data-act="vouch"${mine || saving ? ' disabled' : ''}>${mine ? 'Saved' : 'Still right'}</button><button data-act="edit"${busy}>Change</button>`
+        : `<button class="main" data-act="edit"${busy}>${wide ? 'Add' : 'Add price'}</button>`;
+      const second = editing === it.key
+        ? `<form class="price-form"><input inputmode="decimal" autocomplete="off" enterkeyhint="done" placeholder="0,00" aria-label="${it.name}, price in euros" value="${esc(draft).replace(/"/g, '&quot;')}"><span>€</span><button class="main" type="submit">Save</button><button type="button" data-act="cancel">Cancel</button></form>`
+        : wide && !entry ? (saving === it.key ? `<div class="price-meta">${meta}</div>` : `<div class="price-acts">${acts}</div>`)
+        : `<div class="price-under"><div class="price-meta">${meta}</div><div class="price-acts">${acts}</div></div>`;
+      const error = priceError && priceError.item === it.key ? `<div class="price-error">${esc(priceError.text)}</div>` : '';
+      return `<div class="price-row" data-item="${it.key}"><div class="price-what"><span>${wide ? it.short : it.name}</span><em>${it.hint}</em></div>${now}${second}${error}</div>`;
+    }).join('');
+  }
+  // quiet: the card followed the selection, nobody asked for it.
+  function openPrices(b, quiet) {
+    priceBar = b;
+    editing = saving = priceError = null;
+    pricePanel.hidden = false;
+    markCard();
+    priceList.scrollTop = 0;
+    renderPrices();
+    if (!quiet) log('prices', { venue: b.id, name: b.n });
+  }
+  function closePrices() {
+    clearTimeout(savingTimer);
+    pricePanel.hidden = true;
+    priceBar = editing = saving = null;
+    markCard();
+  }
+  // The time bar makes room for the card (#app.has-card in terracer.css).
+  function markCard() {
+    app.classList.toggle('has-card', wide && !pricePanel.hidden);
+  }
+  function shutPrices() {
+    cardShut = wide;
+    closePrices();
+  }
+  function sendPrice(item, cents, vouch) {
+    saving = item;
+    priceError = null;
+    clearTimeout(savingTimer);
+    savingTimer = setTimeout(() => {
+      if (saving !== item || !priceBar) return;
+      saving = null;
+      priceError = { item, text: 'No answer from the server, try again' };
+      renderPrices();
+      syncCard();
+    }, REPLY_WAIT_MS);
+    toServer('terracer_price', { venue: priceBar.id, item, cents, vouch });
+    renderPrices();
+  }
+  function editPrice(item) {
+    const entry = item && (PRICES[priceBar.id] || {})[item];
+    editing = item;
+    draft = entry ? euros(entry[0]) : '';
+    priceError = null;
+    renderPrices();
+    const input = priceList.querySelector('input');
+    if (input) { input.focus(); input.select(); } else syncCard();
+  }
+
+  pricePanel.querySelector('.board-close').addEventListener('click', shutPrices);
+  priceList.addEventListener('click', (e) => {
+    const button = e.target.closest('button[data-act]');
+    if (!button) return;
+    const item = button.closest('.price-row').dataset.item, entry = (PRICES[priceBar.id] || {})[item];
+    if (button.dataset.act === 'vouch') { if (entry) sendPrice(item, entry[0], true); } else editPrice(button.dataset.act === 'edit' ? item : null);
+  });
+  priceList.addEventListener('input', (e) => { draft = e.target.value; });
+  priceList.addEventListener('submit', (e) => {
+    e.preventDefault();
+    const item = e.target.closest('.price-row').dataset.item;
+    const value = parseFloat(draft.replace(',', '.').replace(/[^\d.]/g, ''));
+    if (!Number.isFinite(value) || value <= 0) {
+      priceError = { item, text: 'Enter a price like 7,50' };
+      renderPrices();
+      priceList.querySelector('input').focus();
+      return;
+    }
+    editing = null;
+    sendPrice(item, Math.round(value * 100), false);
+  });
+
+  fromServer('terracer-prices', (all) => {
+    PRICES = all;
+    pricesVersion++;
+    renderList();
+    requestFrame();
+    if (priceBar) renderPrices();
+  });
+  // The answer to a price this page sent: the entry as it now stands, or why it was not saved.
+  fromServer('terracer-price', ({ venue, item, entry, error }) => {
+    if (entry) { (PRICES[venue] = PRICES[venue] || {})[item] = entry; pricesVersion++; requestFrame(); }
+    const waiting = priceBar && priceBar.id === venue && saving === item;
+    if (waiting) { clearTimeout(savingTimer); saving = null; }
+    if (error) {
+      if (waiting) priceError = { item, text: error };
+    } else if (entry) {
+      backed[`${venue}|${item}`] = entry[0];
+      try { localStorage.setItem(BACKED_KEY, JSON.stringify(backed)); } catch { /* storage off */ }
+    }
+    renderList();
+    if (priceBar) renderPrices();
+  });
+
+  // --- The drink whose price shows ---------------------------------------------
+  // A round button with the drink's icon. A phone unfolds it into a row of the
+  // four icons and names the one picked for a moment, since icons carry no
+  // names. A wide window opens the same buttons as a menu with the names.
+  const drinkIcon = (it) => `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">${it.icon}</svg>`;
+  const TICK = '<svg class="tick" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M3 8.5l3.2 3.2L13 4.8"/></svg>';
+  const DRINK_NOTE_MS = 1800;
+  function renderDrinks() {
+    const now = ITEMS.find((it) => it.key === drink);
+    drinkButton.innerHTML = drinkIcon(now);
+    drinkButton.setAttribute('aria-label', `Price to show, now ${now.name}`);
+    drinkMenu.innerHTML = '<div class="drink-title">Price to show</div>' + ITEMS.map((it) => (it.key === drink
+      ? `<button class="on" data-drink="${it.key}" aria-label="${it.name}" aria-pressed="true">${drinkIcon(it)}<span>${it.name}</span>${TICK}</button>`
+      : `<button data-drink="${it.key}" aria-label="${it.name}" aria-pressed="false">${drinkIcon(it)}<span>${it.name}</span></button>`)).join('');
+  }
+  function openDrinks(open) {
+    drinkMenu.hidden = !open;
+    drinks.classList.toggle('open', open);
+    drinkButton.setAttribute('aria-expanded', open);
+    if (open) drinkNote.hidden = true;
+  }
+  function setDrink(key) {
+    openDrinks(false);
+    if (key !== drink) {
+      drink = key;
+      try { localStorage.setItem(DRINK_KEY, key); } catch { /* storage off */ }
+      log('drink', { item: key });
+      renderDrinks();
+      renderList();
+      requestFrame();
+    }
+    if (wide) return;
+    drinkNote.textContent = ITEMS.find((it) => it.key === key).name;
+    drinkNote.hidden = false;
+    clearTimeout(drinkNoteTimer);
+    drinkNoteTimer = setTimeout(() => { drinkNote.hidden = true; }, DRINK_NOTE_MS);
+  }
+  drinkButton.addEventListener('click', () => openDrinks(drinkMenu.hidden));
+  drinkMenu.addEventListener('click', (e) => {
+    const button = e.target.closest('[data-drink]');
+    if (button) setDrink(button.dataset.drink);
+  });
+  // A press anywhere else puts the choices away.
+  document.addEventListener('pointerdown', (e) => { if (!drinkMenu.hidden && !drinks.contains(e.target)) openDrinks(false); }, true);
+  renderDrinks();
+
   // --- Where the phone is ---------------------------------------------------
   // GPS gives WGS84 degrees; the map is EPSG:3879 (ETRS-GK25FIN: transverse
   // Mercator on GRS80, central meridian 25°E, false easting 25 500 000 m),
@@ -1709,6 +2159,7 @@
 
   // `here` is the last fix inside the map, or null. The view moves to it on the
   // first fix after a tap on the button, or after opening with location already allowed.
+  // A wide window has no button and shows no position: a desktop does not walk around.
   let here = null, fix = null, watchId = null, panToNext = false, noteTimer = 0;
   function showNote(text) {
     locateNote.textContent = text;
@@ -1728,10 +2179,11 @@
     fix = { x, y, r: accuracy, inside: onMap(x, y) };
     here = fix.inside ? fix : null;
     locateButton.classList.toggle('on', fix.inside);
-    if (panToNext) { panToNext = false; panToFix(); }
+    if (panToNext) { panToNext = false; panToFix(); log('locate', { result: fix.inside ? 'shown' : 'outside' }); }
     requestFrame();
   }
   function lostPosition(error) {
+    if (panToNext) log('locate', { result: error.code === error.PERMISSION_DENIED ? 'denied' : 'failed' });
     if (error.code === error.PERMISSION_DENIED) {
       stopWatching();
       here = fix = null;
@@ -1752,22 +2204,23 @@
   }
   if (!navigator.geolocation) locateButton.hidden = true;
   locateButton.addEventListener('click', () => {
-    if (fix && watchId !== null) { panToFix(); requestFrame(); return; }
+    if (fix && watchId !== null) { panToFix(); requestFrame(); log('locate', { result: fix.inside ? 'shown' : 'outside' }); return; }
     panToNext = true;
     startWatching();
   });
   // A page that was allowed before shows the position straight away, without asking again.
   if (navigator.geolocation && navigator.permissions) {
     navigator.permissions.query({ name: 'geolocation' }).then((status) => {
-      if (status.state === 'granted') { panToNext = true; startWatching(); }
+      if (status.state === 'granted' && !wide) { panToNext = true; startWatching(); }
     }).catch(() => { /* no Permissions API for geolocation (older Safari) */ });
   }
   document.addEventListener('visibilitychange', () => {
-    if (document.hidden) stopWatching(); else if (fix) startWatching();
+    if (document.hidden) stopWatching(); else if (fix && !wide) startWatching();
   });
+  WIDE.addEventListener('change', () => { if (WIDE.matches) stopWatching(); else if (fix) startWatching(); requestFrame(); });
 
   function drawHere() {
-    if (!here) return;
+    if (!here || wide) return;
     const X = px(here.x), Y = py(here.y), R = here.r / zoom;
     if (X < -R || X > W + R || Y < -R || Y > VB + R) return;
     if (R > 12) {
@@ -1790,12 +2243,12 @@
     if (WIDE.matches === wide) return false;
     wide = WIDE.matches;
     app.classList.toggle('wide', wide);
-    for (const el of [sheet, pill, column, neck, mini, wrap, statsButton, locateButton, locateNote]) el.removeAttribute('style');
+    for (const el of [sheet, pill, column, neck, mini, wrap, statsButton, locateButton, locateNote, drinks]) el.removeAttribute('style');
     if (wide) {
       timebar.prepend(pill, neck);
       tbHead.prepend(dateButtons);
       timebar.append(trackWrap);
-      app.append(statsButton);
+      app.append(statsButton, drinks);
     } else {
       sheet.prepend(statsButton, pill, column, neck);
       hrow.prepend(dateButtons);
@@ -1816,7 +2269,7 @@
     topTarget = wide ? H : wasFullMap ? MAP_TOP : wasFullTable ? 0 : ratio === null ? MID : clampTop(Math.round(ratio * H));
     top = topTarget;
     // Zoomed fully out, the whole map fits above the sheet at its middle stop.
-    maxZoom = Math.max(5, (X1 - X0) / W, (Y1 - Y0) / MID) * 1.05;
+    maxZoom = Math.max(5, (X1 - X0) / (W - clearLeft()), (Y1 - Y0) / MID) * 1.05;
     zoom = zoomTarget = clamp(zoomTarget, MIN_ZOOM, maxZoom);
     canvas.width = W * dpr;
     canvas.height = H * dpr;
@@ -1847,17 +2300,20 @@
   renderList();
   drawMap();
   new ResizeObserver(() => { if (app.clientWidth !== W || app.clientHeight !== H) layout(); }).observe(app);
-  WIDE.addEventListener('change', () => { layout(); viewSettled(); });
-  if (document.fonts && document.fonts.ready) document.fonts.ready.then(drawMap);
+  WIDE.addEventListener('change', () => { openDrinks(false); layout(); viewSettled(); if (priceBar) { if (wide) renderPrices(); else closePrices(); } markCard(); renderList(); });
+  // The time bar changes width when the price card comes and goes.
+  new ResizeObserver(() => { if (wide) { renderTrack(); placeHandle(); } }).observe(timebar);
+  if (document.fonts && document.fonts.ready) document.fonts.ready.then(() => { marksKey = ''; drawMap(); });
   requestAnimationFrame(() => setTimeout(() => loadMap().then(loadTrees), 0));
 
-  (function listenForSunshine() {
-    if (!window.Shiny || !window.Shiny.addCustomMessageHandler) { setTimeout(listenForSunshine, 50); return; }
-    window.Shiny.addCustomMessageHandler('terracer-sunshine', (days) => {
-      for (const [day, digits] of Object.entries(days)) MEASURED.set(day, decodeSky(digits));
-      weatherChanged();
-    });
-  })();
+  fromServer('terracer-sunshine', (days) => {
+    for (const [day, digits] of Object.entries(days)) MEASURED.set(day, decodeSky(digits));
+    weatherChanged();
+  });
+  // Where the visitor came from, as a site name only.
+  let cameFrom = '';
+  try { cameFrom = new URL(document.referrer).hostname; } catch { /* opened directly */ }
+  log('open', { wide, lang: navigator.language || '', from: cameFrom === location.hostname ? '' : cameFrom });
   refreshForecast();
   setInterval(refreshForecast, 10 * 60e3);
   document.addEventListener('visibilitychange', () => { if (!document.hidden) refreshForecast(); });

@@ -39,7 +39,7 @@ pixi shell            # Enter the environment shell
 ## Directory Structure
 
 - `src/preprocessing/` - offline data pipeline (download 3D model, parse CityGML, compute shadows)
-- `src/app/` - Shiny host (`app.py`), data bundling (`data.py`), client page (`www/terracer.js`, `www/terracer.css`)
+- `src/app/` - Shiny host (`app.py`), data bundling (`data.py`), visitor prices (`prices.py`), usage log (`usage.py`), where both are kept (`store.py`), client page (`www/terracer.js`, `www/terracer.css`)
 - `src/core/` - shared logic (sun position, ray casting, terrace model)
 - `data/raw/` - downloaded CityGML + mesh tiles (gitignored)
 - `data/processed/` - CityGML buildings parquet, `city_blocks.parquet` (map footprints with mesh heights), `map_roads.parquet` and `map_water.parquet` (map base), `map_trees.parquet` (a position and crown radius per tree)
@@ -49,6 +49,7 @@ pixi shell            # Enter the environment shell
 - `data/terrace_polygons.geojson` - terrace permit polygons matched to venues (city WFS)
 - `data/venue_area.geojson` - outline of the covered area
 - `data/venue_overrides.json` - hand-made corrections: OSM venues to leave out or to add, and where a venue's terrace really is
+- `supabase/schema.sql` - the tables and views for visitor prices and the usage log
 - `tests/` - test suites
 
 ## Code Style
@@ -80,4 +81,11 @@ pixi shell            # Enter the environment shell
 - Where rays start (`compute_shadows.py`), in order of preference: a hand-traced outline or hand-placed spot from `data/venue_overrides.json`; a city permit outline; for OpenStreetMap venues, the pavement in front of the wall of the building the venue sits in (`facade_spots`); for curated bars, the nearest street-level ground. The city's 5 cm aerial photos (WMS `avoindata:Ortoilmakuva_2024_5cm`) show parasols and decks, and are the way to check or trace a terrace.
 - North of the map the page draws land with random woods wherever the map's north edge is land (`north` in the map file), fanning out at 45 degrees from both ends of each stretch; elsewhere beyond the edges it draws water.
 - Windows at least 900 × 560 px get the desktop layout (`WIDE` in `terracer.js`, `#app.wide` in `terracer.css`): the map edge to edge, the list as a floating card on the left and the time pill on a bar along the bottom. The same elements move between the phone's sheet and the time bar when the window crosses that size.
-- The locate button shows the phone's position as a blue dot (`toMap` projects GPS degrees to EPSG:3879) only inside the map's bounds. If location was allowed before, the page shows it and pans there on load.
+- Visitors report prices (beer, long drink or cider, wine, coffee) and vouch for the one shown; the newest report wins (`src/app/prices.py`). Every report is kept, and the page shows the `current_prices` view, so setting `hidden` on a wrong row in `price_reports` brings back the price before it.
+- In the list a row carries one price as plain text beside its sun note: the chosen drink's, or failing that another drink's with its name in front. The selected row is taller (`ROW_MORE` in `terracer.js`, `.list .row.on` in `terracer.css`): it lists every price and has the button that opens the price panel. That is the phone layout. On a wide window the row stays its normal height and the price panel itself is a card in the bottom right corner, level with the list, that follows the selected venue (`syncCard` in `terracer.js`, `#app.wide .prices` in `terracer.css`). It packs each drink into two lines, or one where no price is known, and stays closed after its close button until a venue is picked. While the card shows (`#app.has-card`) the time bar shrinks to fill the gap between the list and the card. Windows narrower than 1120 px keep the time bar's full width and the card above it.
+- On the map, the chosen drink's prices show only when zoomed in past `PRICE_ZOOM` (`layoutMarks` in `terracer.js`), and only for venues open at the chosen time: the price is the marker where it has room, a tag beside the dot where markers would touch, and a plain dot where no side is free. Zoomed out the map shows dots only.
+- A round button picks the drink whose price the map and the list show (`setDrink` in `terracer.js`, kept in the browser under `terracer-drink`). On a phone it sits under the locate button, or beside the leaderboard button once the list covers the map, unfolds into a row of the four icons and names the drink picked for a moment. On a wide window it sits under the leaderboard button and opens a menu with the names.
+- The usage log (`src/app/usage.py`) records what happens in a visit under an id the server makes up per page load. Nothing for it is stored in the browser and no address is kept, so it needs no consent banner. Keep it that way: a stored id would need one.
+- Prices and the log live in Supabase, set with `SUPABASE_URL` and `SUPABASE_KEY` (the secret key). Without them the app writes to `data/local/terracer.sqlite` (or `TERRACER_DB`), which the host wipes on every deploy. Shiny hands the page's lists to the server as tuples.
+- On a wide window the map's centre is the middle of the gap between the list card and the price card (`viewCentreX` in `terracer.js`), and the map pans until its west, east and south edges clear the list card, the price card and the time bar (`clearLeft`, `clearRight`, `clearBottom`). At night only land is shaded, so the water past the map's edge matches the water on it.
+- The locate button shows the phone's position as a blue dot (`toMap` projects GPS degrees to EPSG:3879) only inside the map's bounds. If location was allowed before, the page shows it and pans there on load. That is for phones: a wide window has no locate button and shows no position.

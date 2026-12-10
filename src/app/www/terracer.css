@@ -126,6 +126,50 @@ html, body { height: 100%; margin: 0; background: #15151a; overscroll-behavior: 
 .cells i.none { background: var(--slot); }
 .board-foot { padding: 10px 16px 0; font-size: 12.5px; font-weight: 700; color: var(--mut); }
 
+/* Prices: plain text on a row, every price on the selected row, and a panel
+   laid out like the leaderboard */
+.title em b { font-weight: 800; color: var(--ink); font-variant-numeric: tabular-nums; }
+.title em b.old { opacity: .55; }
+.more {
+  display: flex; justify-content: space-between; align-items: center; gap: 8px; height: 22px; margin-top: 8px;
+  font-size: 12.5px; font-weight: 700; color: var(--mut); white-space: nowrap;
+}
+.more span { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.more b { font-weight: 800; color: var(--ink); font-variant-numeric: tabular-nums; }
+.edit {
+  position: relative; flex: none; height: 22px; padding: 0 10px; border: 0; border-radius: 11px; cursor: pointer;
+  background: var(--slot); color: var(--ink); font-size: 12.5px; font-weight: 800;
+}
+.edit::before { content: ''; position: absolute; inset: -9px -6px; }
+.edit:focus-visible { outline: 2px solid var(--sun); outline-offset: 2px; }
+.price-list { flex: 1; min-height: 0; overflow-y: auto; overscroll-behavior: contain; touch-action: pan-y; scrollbar-width: none; padding: 16px 16px 0; }
+.price-list::-webkit-scrollbar { display: none; }
+.price-row { display: grid; grid-template-columns: 1fr auto; align-items: center; gap: 6px 12px; padding: 12px 0; border-top: 2px solid var(--slot); }
+.price-what span { display: block; font-size: 16px; font-weight: 800; line-height: 1.2; }
+.price-what em, .price-meta { font-style: normal; font-size: 12.5px; font-weight: 700; color: var(--mut); }
+.price-now { font-size: 22px; font-weight: 800; font-variant-numeric: tabular-nums; white-space: nowrap; text-align: right; }
+.price-now.none { color: var(--mut); }
+/* When it was reported and what to do about it: two cells of the row's grid on a phone, one line on the card */
+.price-under { display: contents; }
+.price-acts { display: flex; justify-content: flex-end; gap: 6px; }
+.price-acts button, .price-form button {
+  flex: none; height: 34px; padding: 0 14px; border: 0; border-radius: 17px; cursor: pointer;
+  background: var(--slot); color: var(--ink); font-size: 13px; font-weight: 800;
+}
+.price-row button.main { background: var(--ink); color: var(--sheet); }
+.price-row button[disabled] { opacity: .5; cursor: default; }
+.price-form { grid-column: 1 / -1; display: flex; align-items: center; gap: 6px; }
+.price-form input {
+  flex: 1; min-width: 0; height: 40px; padding: 0 12px; border: 2px solid var(--slot); border-radius: 12px; outline: 0;
+  background: none; color: var(--ink); font: inherit; font-size: 18px; font-weight: 800; font-variant-numeric: tabular-nums;
+  user-select: text; -webkit-user-select: text;
+}
+.price-form input:focus { border-color: var(--sun); }
+.price-form span { font-size: 18px; font-weight: 800; margin-right: 4px; }
+.price-row button:focus-visible { outline: 2px solid var(--sun); outline-offset: 2px; }
+.price-error { grid-column: 1 / -1; font-size: 12.5px; font-weight: 800; color: var(--sun); }
+.prices .board-foot { padding-bottom: calc(14px + env(safe-area-inset-bottom)); }
+
 /* Rows */
 .mini { flex: none; height: 0; overflow: hidden; pointer-events: none; }
 .wrap { flex: 1; position: relative; min-height: 0; }
@@ -135,6 +179,9 @@ html, body { height: 100%; margin: 0; background: #15151a; overscroll-behavior: 
 .row { padding: 7px 16px; cursor: pointer; }
 /* Fixed height so only the rows in sight need to exist (ROW_H in terracer.js) */
 .list .row { position: absolute; left: 0; right: 0; height: 48px; }
+/* The selected row is taller by its line of prices (ROW_MORE in terracer.js) */
+.list .row.on { height: 78px; }
+#app.wide .list .row.on { height: 48px; }
 .empty { padding: 7px 16px; font-size: 13px; font-weight: 700; color: var(--mut); }
 .row.on { background: linear-gradient(var(--row), var(--row)) 8px 0 / calc(100% - 16px) 100% no-repeat; }
 .mini .row { padding: 6px 16px; cursor: default; }
@@ -165,11 +212,43 @@ html, body { height: 100%; margin: 0; background: #15151a; overscroll-behavior: 
 .locate::before { content: ''; position: absolute; inset: -4px; }
 .locate:focus-visible { outline: 2px solid var(--sun); outline-offset: 2px; }
 .locate-note {
-  position: absolute; right: 10px; top: calc(54px + env(safe-area-inset-top)); z-index: 1; pointer-events: none;
+  position: absolute; right: 56px; top: calc(14px + env(safe-area-inset-top)); z-index: 1; pointer-events: none;
   padding: 4px 10px; border-radius: 13px; background: var(--ink); color: var(--sheet);
   font-size: 12.5px; font-weight: 800; white-space: nowrap;
 }
 .locate-note[hidden] { display: none; }
+
+/* The drink whose price shows: a round button under the locate button, or
+   beside the leaderboard button once the list covers the map. Its choices are
+   a row of icons here and a menu with names on a wide window. */
+.drinks { position: absolute; right: 10px; top: calc(54px + env(safe-area-inset-top)); z-index: 1; }
+.drink {
+  position: relative; width: 38px; height: 38px; padding: 0; border: 0; border-radius: 19px; cursor: pointer;
+  display: grid; place-items: center; background: var(--sheet); color: var(--ink); box-shadow: 0 2px 8px #2b1f6626;
+}
+.drink::before { content: ''; position: absolute; inset: -4px; }
+.drink svg, .drink-menu svg { width: 20px; height: 20px; }
+.drink:focus-visible, .drink-menu button:focus-visible { outline: 2px solid var(--sun); outline-offset: 2px; }
+.drink-note {
+  position: absolute; right: calc(100% + 8px); top: 50%; transform: translateY(-50%); pointer-events: none;
+  padding: 4px 10px; border-radius: 13px; background: var(--ink); color: var(--sheet);
+  font-size: 12.5px; font-weight: 800; white-space: nowrap;
+}
+.drink-note[hidden], .drink-menu[hidden] { display: none; }
+.drink-menu {
+  position: absolute; right: -3px; top: -3px; display: flex; gap: 2px; padding: 3px;
+  border-radius: 22px; background: var(--sheet); box-shadow: 0 8px 32px #2b1f6633;
+}
+.drink-menu button {
+  flex: none; width: 38px; height: 38px; padding: 0; border: 0; border-radius: 19px; cursor: pointer;
+  display: grid; place-items: center; background: none; color: var(--ink); font: inherit;
+}
+.drink-menu button.on { background: var(--ink); color: var(--sheet); }
+.drink-title, .drink-menu span, .drink-menu .tick { display: none; }
+.sheet .drinks { right: 66px; top: 12px; z-index: 5; }
+.sheet .drink, .sheet .drink-menu button { width: 44px; height: 44px; border-radius: 22px; }
+.sheet .drink { background: var(--slot); box-shadow: none; }
+.sheet .drink-menu { right: 0; top: 0; padding: 0; border-radius: 22px; background: var(--slot); box-shadow: none; }
 
 /* Wide windows: the map edge to edge, the list as a floating card on the left
    (LIST_ROOM in terracer.js) and the time on a bar along the bottom of the map. */
@@ -188,6 +267,7 @@ html, body { height: 100%; margin: 0; background: #15151a; overscroll-behavior: 
   display: block; position: absolute; z-index: 2; bottom: 16px;
   left: calc(432px + max(0px, (100% - 1208px) / 2)); width: min(760px, calc(100% - 448px));
   padding: 26px 24px 12px; border-radius: 24px; background: var(--sheet); box-shadow: 0 8px 32px #2b1f6633;
+  transition: left .2s, width .2s;
 }
 #app.wide .timebar .track-wrap { padding: 0; }
 #app.wide .pill { top: -18px; }
@@ -195,13 +275,62 @@ html, body { height: 100%; margin: 0; background: #15151a; overscroll-behavior: 
 .tb-head { display: flex; justify-content: space-between; align-items: center; min-height: 26px; margin-bottom: 6px; }
 .tb-hint { font-size: 12.5px; font-weight: 700; color: var(--mut); }
 #app.wide .stats {
-  right: 16px; top: 70px; z-index: 1; opacity: 1; pointer-events: auto;
+  right: 16px; top: 16px; z-index: 1; opacity: 1; pointer-events: auto;
   background: var(--sheet); box-shadow: 0 2px 8px #2b1f6626;
 }
-#app.wide .locate { right: 16px; top: 16px; width: 44px; height: 44px; border-radius: 22px; }
-#app.wide .locate-note { right: 70px; top: 25px; }
+/* No locate button on a wide window: a desktop does not walk around */
+#app.wide .locate, #app.wide .locate-note { display: none; }
+#app.wide .drinks { right: 16px; top: 70px; z-index: 7; }
+#app.wide .drink { width: 44px; height: 44px; border-radius: 22px; }
+#app.wide .drink svg { width: 22px; height: 22px; }
+#app.wide .drinks.open .drink { background: var(--ink); color: var(--sheet); }
+#app.wide .drink-note { display: none; }
+#app.wide .drink-menu { display: block; right: 54px; top: 0; width: 214px; padding: 6px; border-radius: 18px; }
+#app.wide .drink-menu[hidden] { display: none; }
+#app.wide .drink-title { display: block; padding: 6px 10px; font-size: 12px; font-weight: 800; color: var(--mut); }
+#app.wide .drink-menu button {
+  display: flex; align-items: center; gap: 10px; width: 100%; height: 40px; padding: 0 10px; border-radius: 12px;
+  font-size: 14.5px; font-weight: 800; text-align: left;
+}
+#app.wide .drink-menu button:hover { background: var(--line); }
+#app.wide .drink-menu button.on { background: var(--row); color: var(--ink); }
+#app.wide .drink-menu span { display: block; flex: 1; }
+#app.wide .drink-menu .tick { display: block; width: 16px; height: 16px; color: var(--sun); }
 #app.wide .credit { left: 432px; top: 8px; }
 #app.wide .board {
   inset: 16px auto 16px 16px; width: 400px; padding-top: 0; overflow: hidden;
   border-radius: 24px; box-shadow: 0 8px 32px #2b1f6633;
 }
+/* Prices on a wide window: a card for the selected venue in the bottom right
+   corner, level with the list (CARD_ROOM in terracer.js is its width plus
+   margins). While it shows (#app.has-card) the time bar takes the gap between
+   the two cards. A window too narrow for that keeps the bar's full width and
+   the card above it. Each drink takes two lines, or one where no price is known. */
+#app.wide .prices {
+  inset: auto 16px 134px auto; width: 320px; height: fit-content; max-height: calc(100% - 260px);
+  border-radius: 24px;
+}
+@media (min-width: 1120px) {
+  #app.wide .prices { bottom: 16px; max-height: calc(100% - 142px); }
+  #app.wide.has-card .timebar { left: 432px; width: calc(100% - 784px); }
+}
+@media (min-width: 1120px) and (max-width: 1199px) { #app.wide.has-card .tb-hint { display: none; } }
+#app.wide .prices .board-head { padding: 14px 48px 0 16px; }
+#app.wide .prices .board-head h2 { font-size: 17px; line-height: 1.2; letter-spacing: 0; }
+#app.wide .prices .board-sub { display: none; }
+#app.wide .prices .board-close { top: 9px; right: 9px; width: 30px; height: 30px; }
+#app.wide .prices .board-close svg { width: 13px; height: 13px; }
+#app.wide .prices .price-list { flex: 0 1 auto; padding: 10px 16px 0; }
+#app.wide .prices .price-row { grid-template-columns: minmax(0, 1fr) auto; gap: 3px 10px; padding: 7px 0; }
+#app.wide .prices .price-what { display: flex; align-items: baseline; gap: 6px; min-width: 0; }
+#app.wide .prices .price-what span { flex: none; font-size: 14.5px; }
+#app.wide .prices .price-what em { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 12px; }
+#app.wide .prices .price-now { font-size: 16px; }
+#app.wide .prices .price-under { grid-column: 1 / -1; display: flex; justify-content: space-between; align-items: center; gap: 10px; }
+#app.wide .prices .price-meta { font-size: 12px; }
+#app.wide .prices .price-meta::first-letter { text-transform: uppercase; }
+#app.wide .prices .price-acts button, #app.wide .prices .price-form button { height: 26px; padding: 0 10px; border-radius: 13px; font-size: 12px; }
+#app.wide .prices .price-form input { height: 30px; padding: 0 10px; border-radius: 10px; font-size: 15px; }
+#app.wide .prices .price-form span { font-size: 15px; }
+#app.wide .prices .board-foot { padding: 6px 16px 12px; font-size: 11.5px; line-height: 1.3; }
+

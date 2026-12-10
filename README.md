@@ -14,6 +14,8 @@ It covers 307 venues on the downtown peninsula, in Kallio and on Suomenlinna: 43
   </tr>
 </table>
 
+Visitors can add what a beer, a long drink or cider, a glass of wine and a coffee cost at a venue, and vouch for a price that still holds. The newest price is shown with its age. A round button picks which drink's price the map and the list show. The page also counts how it is used, without cookies or anything that identifies a visitor.
+
 The sun and shade are computed ahead of time by casting rays from each terrace towards the sun through the City of Helsinki's 3D mesh, every half hour on 27 dates through the year. The mesh dates from 2017, so buildings finished since then are added as boxes, with heights from the floor counts in the regional building register. Where a venue has a city terrace permit, the rays start from the permit's outline. Otherwise they start from the street next to the venue's map point, which is a guess.
 
 The 3D model, building footprints, streets, water and terrace permits are open data from the City of Helsinki (CC BY 4.0). The building register and the tree canopy the map's trees are placed from are from HSY (CC BY 4.0), the venues are © OpenStreetMap contributors (ODbL), and sunshine and cloud forecasts come from the Finnish Meteorological Institute (CC BY 4.0). The computed data is in the repo, so `pixi install` and `pixi run app` are enough to run it.
