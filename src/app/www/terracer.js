@@ -515,6 +515,7 @@
   const MIN_ZOOM = 0.5;
   const MIN_ROAD_PX = { 3: 0.8, 8: 1.5, 13: 2.5 };
   const FOOTPATHS_FADE = [3, 4.5]; // zoom over which the thinnest streets fade out
+  const ROAD_ALPHA = 0.6;
   // A track's bed is wider than the 4.5 m between neighbouring tracks.
   const RAIL_BED_M = 5.5, MIN_RAIL_BED_PX = 1.5, RAIL_BED_ALPHA = 0.3;
   const RAIL_M = 1.4, MIN_RAIL_PX = 0.7, RAIL_ALPHA = 0.9, RAIL_TONE = 0.45;
@@ -974,6 +975,8 @@
     t.globalAlpha = 1;
 
     // Streets are translucent, so they stay visible in both sun and shade.
+    // They go in solid, narrowest first, and are thinned all at once afterwards:
+    // where a street meets a wider one the two do not add up to a lighter patch.
     const g = baseMask.g;
     g.clearRect(0, 0, maskW(), maskH());
     g.lineCap = g.lineJoin = 'round';
@@ -982,7 +985,7 @@
     for (const width of ROAD_WIDTHS) {
       const fade = width <= 3 ? clamp((FOOTPATHS_FADE[1] - z) / (FOOTPATHS_FADE[1] - FOOTPATHS_FADE[0]), 0, 1) : 1;
       if (!fade) continue;
-      g.globalAlpha = 0.6 * fade;
+      g.globalAlpha = fade;
       g.lineWidth = Math.max(width * k, MIN_ROAD_PX[width] ?? 1);
       g.beginPath();
       for (const r of roads) {
@@ -993,6 +996,10 @@
       }
       g.stroke();
     }
+    g.globalCompositeOperation = 'destination-out';
+    g.globalAlpha = 1 - ROAD_ALPHA;
+    g.fillRect(0, 0, maskW(), maskH());
+    g.globalCompositeOperation = 'source-over';
     g.globalAlpha = 1;
     // Footprints go in small batches: one huge path is slow to fill.
     const smallest = minArea(z);
