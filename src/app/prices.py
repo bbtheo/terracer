@@ -23,6 +23,7 @@ import store as storage  # noqa: E402
 ITEMS = {
     "beer": (200, 2000),
     "long_drink": (200, 2000),
+    "cider": (200, 2000),
     "wine": (300, 2500),
     "coffee": (100, 1000),
 }

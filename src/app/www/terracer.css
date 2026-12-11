@@ -136,6 +136,8 @@ html, body { height: 100%; margin: 0; background: #15151a; overscroll-behavior: 
 }
 .more span { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
 .more b { font-weight: 800; color: var(--ink); font-variant-numeric: tabular-nums; }
+/* More than three prices take two lines */
+.row.two .more { height: 38px; line-height: 19px; }
 /* A venue without prices asks for one */
 .more.ask span { color: var(--ink); }
 .more.ask .edit { background: var(--ink); color: var(--sheet); }
@@ -183,8 +185,9 @@ html, body { height: 100%; margin: 0; background: #15151a; overscroll-behavior: 
 .row { padding: 7px 16px; cursor: pointer; }
 /* Fixed height so only the rows in sight need to exist (ROW_H in terracer.js) */
 .list .row { position: absolute; left: 0; right: 0; height: 48px; }
-/* The selected row is taller by its line of prices (ROW_MORE in terracer.js) */
+/* The selected row is taller by its line of prices, or two lines (ROW_MORE and ROW_MORE_TWO in terracer.js) */
 .list .row.on { height: 78px; }
+.list .row.on.two { height: 94px; }
 #app.wide .list .row.on { height: 48px; }
 .empty { padding: 7px 16px; font-size: 13px; font-weight: 700; color: var(--mut); }
 .row.on { background: linear-gradient(var(--row), var(--row)) 8px 0 / calc(100% - 16px) 100% no-repeat; }
@@ -324,7 +327,8 @@ html, body { height: 100%; margin: 0; background: #15151a; overscroll-behavior: 
 #app.wide .prices .board-sub { display: none; }
 #app.wide .prices .board-close { top: 9px; right: 9px; width: 30px; height: 30px; }
 #app.wide .prices .board-close svg { width: 13px; height: 13px; }
-#app.wide .prices .price-list { flex: 0 1 auto; padding: 10px 16px 0; }
+/* In a short window the drinks scroll inside the card, and a thin bar says so */
+#app.wide .prices .price-list { flex: 0 1 auto; padding: 10px 16px 0; scrollbar-width: thin; }
 #app.wide .prices .price-row { grid-template-columns: minmax(0, 1fr) auto; gap: 3px 10px; padding: 7px 0; }
 #app.wide .prices .price-what { display: flex; align-items: baseline; gap: 6px; min-width: 0; }
 #app.wide .prices .price-what span { flex: none; font-size: 14.5px; }

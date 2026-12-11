@@ -526,6 +526,7 @@
   const FLECK_TILE_M = 32, FLECK_PX_PER_M = 4;
   const ROW_H = 48; // keep in step with .list .row in terracer.css
   const ROW_MORE = 30; // added to the selected row for its prices, as in .list .row.on
+  const ROW_MORE_TWO = 46; // the same when its prices take two lines, as in .list .row.on.two
   const ROW_MARGIN = 8; // rows kept rendered past each edge of the list
   const MIN_VIEW_PX = 120; // a smaller map is a sliver, so the table keeps its bars
   const SETTLE_MS = 120;
@@ -1302,11 +1303,11 @@
     // selected row opens up to show every price; a wide window has the price card for that.
     const inList = i !== undefined, open = inList && b === selected && !wide;
     const place = inList ? ` data-i="${i}" style="top:${rowTop(i)}px"` : '';
-    return `<div class="row${b === selected ? ' on' : ''}"${place}><div class="title"><span>${esc(b.n)}</span><em>${open ? note : pricedNote(b, note)}</em></div><div class="strip">${cells}</div>${open ? priceLine(b) : ''}</div>`;
+    return `<div class="row${b === selected ? ' on' : ''}${open && twoLines(b) ? ' two' : ''}"${place}><div class="title"><span>${esc(b.n)}</span><em>${open ? note : pricedNote(b, note)}</em></div><div class="strip">${cells}</div>${open ? priceLine(b) : ''}</div>`;
   }
 
   // Rows below the selected one sit lower by the room its prices take.
-  const rowTop = (i) => i * ROW_H + (!wide && selected && rowOf.has(selected) && i > rowOf.get(selected) ? ROW_MORE : 0);
+  const rowTop = (i) => i * ROW_H + (!wide && selected && rowOf.has(selected) && i > rowOf.get(selected) ? (twoLines(selected) ? ROW_MORE_TWO : ROW_MORE) : 0);
 
   // Only the rows in sight, plus a margin, exist; scrolling fills in the rest.
   const EMPTY = '<div class="empty">No terraces in view</div>';
@@ -1933,8 +1934,10 @@
   const ITEMS = [
     { key: 'beer', name: 'Beer', short: 'Beer', ask: 'a beer', hint: '0.5 l, the cheapest on tap', prefix: 'beer ',
       icon: '<path d="M6 8h9v10a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2z"/><path d="M15 10.5h1.5a2 2 0 0 1 2 2v1.5a2 2 0 0 1-2 2H15"/><path d="M6 8a2.6 2.6 0 0 1 1.6-4.4 3.2 3.2 0 0 1 5.8 0A2.6 2.6 0 0 1 15 8"/>' },
-    { key: 'long_drink', name: 'Long drink or cider', short: 'Long drink', ask: 'a long drink', hint: 'The cheapest, tap or can', prefix: 'long drink ',
+    { key: 'long_drink', name: 'Long drink', short: 'Long drink', ask: 'a long drink', hint: 'The cheapest, tap or can', prefix: 'long drink ',
       icon: '<path d="M7.5 7h9l-1 13h-7z"/><path d="M8 12h8"/><path d="M12.5 12l2-9 2.5-.5"/>' },
+    { key: 'cider', name: 'Cider', short: 'Cider', ask: 'a cider', hint: 'The cheapest, tap or bottle', prefix: 'cider ',
+      icon: '<path d="M12 8.2c-1.9-1.5-6-.9-6 3.6 0 3.7 2.4 8 4.4 8 .8 0 1-.5 1.6-.5s.8.5 1.6.5c2 0 4.4-4.3 4.4-8 0-4.5-4.1-5.1-6-3.6z"/><path d="M12 8.2c0-2 .9-3.4 2.6-4"/>' },
     { key: 'wine', name: 'Wine', short: 'Wine', ask: 'wine', hint: '12 cl, the cheapest glass', prefix: 'wine ',
       icon: '<path d="M7.5 3h9c0 5.5-1.8 8.5-4.5 8.5S7.5 8.5 7.5 3z"/><path d="M12 11.5V20M8.5 20.5h7"/>' },
     { key: 'coffee', name: 'Coffee', short: 'Coffee', ask: 'a coffee', hint: 'A regular filter coffee', prefix: 'coffee ',
@@ -1967,10 +1970,14 @@
     const [cents, , confirmed] = known[item.key];
     return `<b${priceAge(confirmed) > OLD_PRICE_DAYS ? ' class="old"' : ''}>${item.key === drink ? '' : item.prefix}${euros(cents)}\u00a0€</b> · ${note}`;
   }
-  // The selected row lists them all, with the way in to change them.
+  // The selected row lists them all, with the way in to change them. More
+  // than LINE_PRICES do not fit a phone's width, so they go on two lines.
+  const LINE_PRICES = 3;
+  const twoLines = (b) => { const known = PRICES[b.id]; return !!known && ITEMS.filter((it) => known[it.key]).length > LINE_PRICES; };
   function priceLine(b) {
     const known = PRICES[b.id] || {};
-    const all = ITEMS.filter((it) => known[it.key]).map((it) => `${it.short} <b>${euros(known[it.key][0])}</b>`).join(' · ');
+    const each = ITEMS.filter((it) => known[it.key]).map((it) => `${it.short} <b>${euros(known[it.key][0])}</b>`);
+    const all = each.length > LINE_PRICES ? `${each.slice(0, LINE_PRICES).join(' · ')}<br>${each.slice(LINE_PRICES).join(' · ')}` : each.join(' · ');
     if (all) return `<div class="more"><span>${all}</span><button class="edit">Edit</button></div>`;
     // No price at all: ask for the chosen drink's, and the button goes straight to typing it.
     return `<div class="more ask"><span>Know what ${ITEMS.find((it) => it.key === drink).ask} costs here?</span><button class="edit">Add price</button></div>`;
@@ -2117,7 +2124,7 @@
 
   // --- The drink whose price shows ---------------------------------------------
   // A round button with the drink's icon. A phone unfolds it into a row of the
-  // four icons and names the one picked for a moment, since icons carry no
+  // drinks' icons and names the one picked for a moment, since icons carry no
   // names. A wide window opens the same buttons as a menu with the names.
   const drinkIcon = (it) => `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">${it.icon}</svg>`;
   const TICK = '<svg class="tick" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M3 8.5l3.2 3.2L13 4.8"/></svg>';

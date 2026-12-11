@@ -14,7 +14,7 @@ It covers 307 venues on the downtown peninsula, in Kallio and on Suomenlinna: 43
   </tr>
 </table>
 
-Visitors can add what a beer, a long drink or cider, a glass of wine and a coffee cost at a venue, and vouch for a price that still holds. The first price for a drink shows at once, and a later change shows once a second visitor reports the same price. Each price says when it was last reported. A round button picks which drink's price the map and the list show. The page also counts how it is used, without cookies or anything that identifies a visitor.
+Visitors can add what a beer, a long drink, a cider, a glass of wine and a coffee cost at a venue, and vouch for a price that still holds. The first price for a drink shows at once, and a later change shows once a second visitor reports the same price. Each price says when it was last reported. A round button picks which drink's price the map and the list show. The page also counts how it is used, without cookies or anything that identifies a visitor.
 
 The sun and shade are computed ahead of time by casting rays from each terrace towards the sun through the City of Helsinki's 3D mesh, every half hour on 27 dates through the year. The mesh dates from 2017, so buildings finished since then are added as boxes, with heights from the floor counts in the regional building register. Where a venue has a city terrace permit, the rays start from the permit's outline. Otherwise they start from the street next to the venue's map point, which is a guess.
 

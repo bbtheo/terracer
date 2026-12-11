@@ -109,6 +109,18 @@ def test_a_venues_drinks_wait_apart(tmp_path):
     assert book.submit("a", "beer", 800, "v5")[0] == "report"
 
 
+def test_long_drink_and_cider_are_priced_apart(tmp_path):
+    book, _ = _book(tmp_path)
+    assert book.submit("a", "long_drink", 900, "v1")[0] == "report"
+    assert book.submit("a", "cider", 850, "v1")[0] == "report"
+    assert book.snapshot()["a"]["long_drink"][0] == 900
+    assert book.snapshot()["a"]["cider"][0] == 850
+    assert list(prices.ITEMS) == ["beer", "long_drink", "cider", "wine", "coffee"]
+    page = (APP / "www" / "terracer.js").read_text()
+    for item in prices.ITEMS:  # the page offers the same drinks as the server takes
+        assert f"key: '{item}'" in page
+
+
 def test_the_store_agrees_with_the_book(tmp_path):
     clock = Clock()
     book, db = _book(tmp_path, clock)
