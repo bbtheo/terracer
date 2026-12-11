@@ -12,7 +12,15 @@
   "include": [
     {"osm_id": "way/81295334", "name": "Ravintola Lippa", "reason": "summer terrace on Mustikkamaa, asked for by name"},
     {"osm_id": "node/430391387", "name": "Töölö Sports Bar", "reason": "has a terrace, asked for by name"},
-    {"osm_id": "way/34714712", "name": "Rogue Rouge", "reason": "courtyard terrace on Tervasaari, asked for by name"}
+    {"osm_id": "way/34714712", "name": "Rogue Rouge", "reason": "courtyard terrace on Tervasaari, asked for by name"},
+    {"osm_id": "node/4748671524", "name": "Blondie", "reason": "asked for by name"},
+    {"osm_id": "node/249344966", "name": "Hilpeä Hauki", "reason": "asked for by name"},
+    {"osm_id": "node/249344718", "name": "Iltakoulu", "reason": "asked for by name"},
+    {"osm_id": "node/6299549295", "name": "Sörkan Ruusu", "reason": "asked for by name"},
+    {"osm_id": "node/471323089", "name": "Pikku-Vallila", "reason": "asked for by name; in Vallila, north of the covered area"},
+    {"osm_id": "way/371691153", "name": "B-Side Bar", "reason": "a bar at Teurastamo, asked for; just outside the covered area"},
+    {"osm_id": "node/6586433490", "name": "Tislaamo - Distillery Bar", "reason": "a bar at Teurastamo, asked for; just outside the covered area"},
+    {"osm_id": "node/3642388337", "name": "Huuhaa Astro Bar & Bistro", "reason": "a bar at Teurastamo, asked for; just outside the covered area"}
   ],
   "hours": [
     {"osm_id": "node/1378007287", "name": "Café Berry", "hours": "Mo-Th 09:00-21:00; Fr,Sa 09:00-23:00; Su 10:00-18:00", "source": "https://www.timeout.com/fi/helsinki/ravintolat/helsingin-parhaat-kahvilat", "checked": "2026-12-11", "note": "article of 22 January 2026"},
@@ -24,7 +32,29 @@
     {"osm_id": "node/1376356022", "name": "Roasberg", "hours": "Mo-Th 09:00-22:00; Fr 09:00-24:00; Sa 10:00-24:00; Su 10:00-22:00", "source": "https://roasberg.fi/contact/", "checked": "2026-12-11", "note": "OSM says 24/7"},
     {"osm_id": "way/34714712", "name": "Rogue Rouge", "hours": "Tu-Fr 17:00-23:00; Sa 14:00-23:00", "source": "https://roguerouge.fi/en/", "checked": "2026-12-11", "note": "read in December; summer hours may be longer"},
     {"osm_id": "node/3474122099", "name": "Seagrill", "hours": "Mo-Sa 11:00-23:00; Su 12:00-23:00", "source": "https://www.allaspool.fi/en/restaurants/seagrill/", "checked": "2026-12-11", "note": "the page's own hours block; a second block on it closes at 22 on Mon-Thu and 21 on Sun"},
-    {"osm_id": "node/11411948092", "name": "Thai Orchid Villa", "hours": "Mo-Th 11:00-22:00; Fr,Sa 11:00-23:00; Su 12:00-21:00", "source": "https://www.kamppihelsinki.fi/en/shops-and-services/other-stores/thai-orchid-villa/-/82", "checked": "2026-12-11", "note": "the shopping centre's page; the venue's own site gives no hours"}
+    {"osm_id": "node/11411948092", "name": "Thai Orchid Villa", "hours": "Mo-Th 11:00-22:00; Fr,Sa 11:00-23:00; Su 12:00-21:00", "source": "https://www.kamppihelsinki.fi/en/shops-and-services/other-stores/thai-orchid-villa/-/82", "checked": "2026-12-11", "note": "the shopping centre's page; the venue's own site gives no hours"},
+    {"osm_id": "node/12066773593", "name": "Båt Bar & Terrace", "hours": "Mo,Tu off; We-Su 16:00-23:00", "source": "https://www.ravintolabat.fi/en", "checked": "2026-12-11", "note": "the site lists Wednesday to Sunday; Google Maps has Monday and Tuesday closed, and Saturday and Sunday from 12"},
+    {"osm_id": "node/2917442967", "name": "Bierhaus München", "hours": "Mo-Th 15:00-24:00; Fr,Sa 13:00-02:00; Su off", "source": "https://www.bierhaus.fi/yhteystiedot/", "checked": "2026-12-11", "note": "the site gives no Sunday; Google Maps has it closed and agrees on the rest"},
+    {"osm_id": "node/5368320181", "name": "Black Door", "hours": "Mo-Th 12:00-02:00; Fr,Sa 12:00-03:00; Su 12:00-02:00", "source": "https://blackdoor.fi/", "checked": "2026-12-11", "note": "Google Maps agrees"},
+    {"osm_id": "way/177693272", "name": "Cafe Compass", "hours": "Mo-We off; Th-Su 10:00-18:00", "source": "https://www.kahvilakompassi.com/", "checked": "2026-12-11", "note": "a summer café, open weather permitting; Google Maps agrees"},
+    {"osm_id": "node/1387650186", "name": "Coma", "hours": "Mo off; Tu-Th 15:00-21:00; Fr,Sa 15:00-22:00; Su off", "source": "https://www.ravintolacoma.com/contact", "checked": "2026-12-11", "note": "Monday and Sunday are by reservation only; Google Maps has Tuesday to Thursday as 16:00-21:30"},
+    {"osm_id": "node/4858188410", "name": "Fazer Café", "hours": "Mo-Fr 07:30-20:00; Sa 08:00-20:00; Su 08:00-19:00", "source": "https://www.fazercafe.com/fi/kahvilat/fazer-cafe-bulevardi/", "checked": "2026-12-11", "note": "Google Maps agrees"},
+    {"osm_id": "node/2403504451", "name": "Il Siciliano", "hours": "Mo-Fr 11:00-22:00; Sa 12:00-22:00; Su 13:00-21:00", "source": "https://espa.ilsiciliano.fi/", "checked": "2026-12-11", "note": "Google Maps agrees"},
+    {"osm_id": "node/76624344", "name": "Milli Miglia", "hours": "Mo 16:00-01:30; Tu-Th 14:00-01:30; Fr,Sa 14:00-02:00; Su 16:00-02:00", "source": "Google Maps", "checked": "2026-12-11", "note": "the bar has no site of its own"},
+    {"osm_id": "node/5103177157", "name": "Ravintola Factory Kamppi", "hours": "Mo,Tu 10:30-15:00; We-Fr 10:30-20:00; Sa 12:00-20:00; Su off", "source": "https://factorykamppi.com/", "checked": "2026-12-11", "note": "the site gives no Sunday; Google Maps has it closed and agrees on the rest"},
+    {"osm_id": "node/6783371246", "name": "Relaxin", "hours": "Mo,Tu 22:00-04:30; We-Sa 17:00-05:00; Su 20:00-04:30", "source": "Google Maps", "checked": "2026-12-11", "note": "the bar has no site of its own"},
+    {"osm_id": "node/11093307442", "name": "Seastea", "hours": "Mo-Th 11:30-20:30; Fr 11:30-21:00; Sa 11:00-21:00; Su 12:00-20:00", "source": "Google Maps", "checked": "2026-12-11", "note": "the Kaivopiha shop; it has no page of its own"},
+    {"osm_id": "way/69302380", "name": "Sinisen Huvilan Kahvila", "hours": "Mo-Su 10:00-22:00", "source": "https://www.sinisenhuvilankahvila.com/en/", "checked": "2026-12-11", "note": "the 2026 summer season, which ended on 27 September, with closing at 19 in September; closed in winter"},
+    {"osm_id": "node/249344966", "name": "Hilpeä Hauki", "hours": "Mo-Th 15:00-24:00; Fr 14:00-02:00; Sa 13:00-02:00; Su 13:00-24:00", "source": "https://kalaravintolat.fi/", "checked": "2026-12-11", "note": "OSM has Friday from 15; Google Maps agrees with the site"},
+    {"osm_id": "node/471323089", "name": "Pikku-Vallila", "hours": "Mo off; Tu 16:00-22:00; We,Th 16:00-23:00; Fr 16:00-01:00; Sa 15:00-01:00; Su 14:00-19:00", "source": "https://www.pikkuvallila.fi/", "checked": "2026-12-11", "note": "OSM has older hours; Google Maps has Wednesday until 22"},
+    {"osm_id": "node/3642388337", "name": "Huuhaa Astro Bar & Bistro", "hours": "Mo off; Tu 15:00-21:00; We,Th 15:00-22:00; Fr 15:00-24:00; Sa 14:00-24:00; Su off", "source": "https://www.bistrohuuhaa.com/en/", "checked": "2026-12-11", "note": "OSM has it opening at 11; the site gives no Monday or Sunday and Google Maps has them closed"},
+    {"osm_id": "node/673606089", "name": "Vigos Trattoria", "hours": "Tu-Th 11:00-22:00; Fr 11:00-23:00; Sa 13:00-23:00; Su,Mo off", "source": "Google Maps", "checked": "2026-12-11", "note": "closed from 14:30 to 17 on weekdays, which is left out here; https://vigos.fi/ gives only the kitchen's hours, which end an hour earlier and start at 17 on Saturday"},
+    {"osm_id": "node/5416330921", "name": "Cafe Anh", "hours": "Mo-Th 10:00-19:00; Fr-Su 10:00-20:00", "source": "Google Maps", "checked": "2026-12-11", "note": "the cafe has no site of its own"},
+    {"osm_id": "node/7648535938", "name": "Sofia Bistro", "hours": "Mo-Fr 09:00-16:00; Sa,Su off", "source": "given by the user", "checked": "2026-12-11", "note": "open 9 to 16 on working days"}
+  ],
+  "names": [
+    {"osm_id": "node/673606089", "name": "Vigos Trattoria", "was": "Aperitivo by Alfons", "source": "https://vigos.fi/", "checked": "2026-12-11", "note": "Google Maps has Restaurant Vigos Trattoria at Vuorimiehenkatu 18 and no Aperitivo by Alfons"},
+    {"osm_id": "node/5416330921", "name": "Cafe Anh", "was": "Noah Cafe", "source": "Google Maps", "checked": "2026-12-11", "note": "Google Maps has Cafe Anh - Vietnamilainen ruoka at Hämeentie 30 and no Noah Cafe"}
   ],
   "terrace_points": [
     {"id": "green_hippo_cafe", "lat": 60.161764, "lon": 24.940168, "note": "under the cafe's parasols on the square, as seen in the city's 2024 aerial photo"},
