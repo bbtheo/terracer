@@ -537,6 +537,9 @@ def test_overrides_file_is_applied():
         assert parsed.known and not parsed.notes, (osm_id, text, parsed.reason, parsed.notes)
         assert rows.loc[osm_id, "hours_text"] == text
         assert rows.loc[osm_id, "hours_json"] == hours_to_json(parsed.hours)
+    # A venue renamed by hand is listed under its new name.
+    for osm_id, name in overrides.names.items():
+        assert rows.loc[osm_id, "name"] == name
 
 
 def test_missing_overrides_file_means_no_overrides(tmp_path):
@@ -593,12 +596,14 @@ def test_overrides_read_points_outlines_and_lists(tmp_path):
         "terrace_points": [{"id": "a", "lat": 60.1, "lon": 24.9}],
         "terrace_outlines": [{"id": "b", "outline": [[60.1, 24.9], [60.1, 24.91], [60.11, 24.9]]}],
         "hours": [{"osm_id": "node/3", "hours": "Mo-Su 12:00-23:00", "source": "https://example.org", "checked": "2026-12-11"}],
+        "names": [{"osm_id": "node/4", "name": "New Place", "was": "Old Place"}],
     }))
     overrides = load_overrides(path)
     assert overrides.excluded_osm_ids == {"node/1"} and overrides.included_osm_ids == {"way/2"}
     assert overrides.terrace_points == {"a": (24.9, 60.1)}
     assert overrides.terrace_outlines == {"b": [(24.9, 60.1), (24.91, 60.1), (24.9, 60.11)]}  # (lon, lat)
     assert overrides.hours == {"node/3": "Mo-Su 12:00-23:00"}
+    assert overrides.names == {"node/4": "New Place"}
 
 
 def test_hours_set_by_hand_replace_the_osm_tag():
@@ -618,6 +623,27 @@ def test_hours_set_by_hand_replace_the_osm_tag():
     }
     assert rows["node/3"]["hours_text"] == "Mo-Su 10:00-20:00"
     assert report["hours_by_hand"] == by_hand
+
+
+def test_a_venue_renamed_by_hand_gets_the_new_name_and_a_new_id():
+    payload = {"elements": [node(1, "Old Place", 60.168, 24.94), node(2, "Left alone", 60.17, 24.94)]}
+    first, _ = fv.build(EMPTY, payload, AREA)
+    assert {f["properties"]["id"] for f in first["features"]} == {"old_place", "left_alone"}
+
+    names = {"node/1": "New Place"}
+    out, report = fv.build(first, payload, AREA, names=names)
+    rows = {f["properties"]["osm_id"]: f["properties"] for f in out["features"]}
+    assert (rows["node/1"]["name"], rows["node/1"]["id"]) == ("New Place", "new_place")
+    assert (rows["node/2"]["name"], rows["node/2"]["id"]) == ("Left alone", "left_alone")
+    assert report["renamed"] == {"node/1": "Old Place"}
+
+    # The new id stays on later runs, also once OSM has the new name and a longer one.
+    again, _ = fv.build(out, payload, AREA, names=names)
+    assert {f["properties"]["id"] for f in again["features"]} == {"new_place", "left_alone"}
+    caught_up = {"elements": [node(1, "New Place", 60.168, 24.94), node(2, "Left alone", 60.17, 24.94)]}
+    later, report = fv.build(again, caught_up, AREA, names=names)
+    assert {f["properties"]["id"] for f in later["features"]} == {"new_place", "left_alone"}
+    assert report["renamed"] == {}
 
 
 def test_a_stale_mirror_is_passed_over(monkeypatch):

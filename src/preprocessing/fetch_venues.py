@@ -316,15 +316,22 @@ def slugify(text: str) -> str:
     return re.sub(r"[^a-z0-9]+", "_", ascii_text).strip("_")
 
 
-def assign_ids(venues: list[Venue], previous: dict[str, str], taken: set[str]) -> dict[str, str]:
+def assign_ids(
+    venues: list[Venue], previous: dict[str, str], taken: set[str], renamed: frozenset[str] | set[str] = frozenset()
+) -> dict[str, str]:
     """osm_id -> id. A venue keeps the id it had last run (looked up by any of
     its OSM ids); new venues get a name slug, disambiguated by street, then
-    house number, then OSM id, so the choice never depends on run order."""
+    house number, then OSM id, so the choice never depends on run order.
+
+    A venue renamed by hand (`renamed`, OSM ids) is a new place: it keeps its
+    old id only if that id was already made from the new name."""
     ids: dict[str, str] = {}
     used = set(taken)
     fresh = []
     for venue in sorted(venues, key=lambda v: v.osm_id):
         old = previous_id(venue, previous)
+        if old and venue.osm_id in renamed and not old.startswith(slugify(venue.name) or "venue"):
+            old = None
         if old and old not in used:
             ids[venue.osm_id] = old
             used.add(old)
@@ -417,6 +424,19 @@ def curated_feature(feature: dict) -> dict:
     ordered = {k: props[k] for k in PROPERTY_ORDER if k in props}
     ordered.update({k: v for k, v in props.items() if k not in ordered})
     return {**feature, "properties": ordered}
+
+
+def rename_by_hand(venues: list[Venue], names: dict[str, str]) -> dict[str, str]:
+    """Give venues that changed hands the name from the overrides file.
+    Returns the name OSM had, by OSM id, for the ones renamed."""
+    was = {}
+    for venue in venues:
+        name = names.get(venue.osm_id)
+        if name and name != venue.name:
+            was[venue.osm_id] = venue.name
+            venue.name = name
+            venue.tags = {**venue.tags, "name": name}
+    return was
 
 
 def set_hours_by_hand(venues: list[Venue], hours: dict[str, str]) -> None:
@@ -518,10 +538,12 @@ def build(
     polygon_ids: set[str] | frozenset[str] = frozenset(),
     included: frozenset[str] = frozenset(),
     hours: dict[str, str] | None = None,
+    names: dict[str, str] | None = None,
 ) -> tuple[dict, dict]:
     """(new FeatureCollection, report) from the current file, an Overpass
     payload, the live terrace permits and the venue ids that have a permit
-    polygon on disk. `hours` are opening hours set by hand, by OSM id."""
+    polygon on disk. `hours` are opening hours set by hand and `names` the
+    names of venues that changed hands, both by OSM id."""
     features = collection.get("features", [])
     curated = [f for f in features if f["properties"].get("source", "curated") == "curated"]
     previous_osm = {
@@ -531,6 +553,7 @@ def build(
     }
 
     candidates = elements_to_venues(payload.get("elements", []), area, included)
+    renamed = rename_by_hand(candidates, names or {})
     set_hours_by_hand(candidates, hours or {})
     read_hours(candidates)
     candidates, collapsed = collapse_duplicates(candidates)
@@ -540,7 +563,7 @@ def build(
     listed = {v.osm_id for v in candidates if v.seated} | on_disk | (included & {v.osm_id for v in candidates})
     evidence, unmatched = match_venue_permits(permits, curated, candidates, listed)
     venues = select_venues(candidates, evidence, on_disk, included)
-    ids = assign_ids(venues, previous_osm, {f["properties"]["id"] for f in curated})
+    ids = assign_ids(venues, previous_osm, {f["properties"]["id"] for f in curated}, set(names or {}))
 
     osm_features = sorted((venue_feature(v, ids[v.osm_id]) for v in venues), key=lambda f: f["properties"]["id"])
     out = {**collection, "features": [curated_feature(f) for f in curated] + osm_features}
@@ -559,6 +582,8 @@ def build(
         "permits": permits,
         "unmatched_permits": unmatched,
         "hours_by_hand": hours or {},
+        "names_by_hand": names or {},
+        "renamed": renamed,
     }
     return out, report
 
@@ -646,9 +671,21 @@ def print_report(report: dict) -> None:
     for venue, bar, similarity, distance in report["near"]:
         print(f"  {bar.id:24s} ?  {venue.osm_id} {venue.name!r} ({distance:.0f} m, sim {similarity:.2f})")
 
+    listed = {v.osm_id: v for v in venues}
+    names: dict[str, str] = report.get("names_by_hand", {})
+    if names:
+        renamed = report.get("renamed", {})
+        print(f"\nRenamed by hand ({len(names)}):")
+        for osm_id, name in names.items():
+            if osm_id not in listed:
+                note = "NOT IN THE LIST, remove it from the overrides"
+            elif osm_id in renamed:
+                note = f"OSM has {renamed[osm_id]!r}"
+            else:
+                note = "OSM has this name now, remove it from the overrides"
+            print(f"  {name} [{osm_id}]: {note}")
     by_hand: dict[str, str] = report.get("hours_by_hand", {})
     if by_hand:
-        listed = {v.osm_id: v for v in venues}
         print(f"\nOpening hours set by hand ({len(by_hand)}):")
         for osm_id, text in by_hand.items():
             name = listed[osm_id].name if osm_id in listed else "NOT IN THE LIST, remove it from the overrides"
@@ -709,7 +746,7 @@ def main() -> int:
     permits = within_area(load_permits(args.permits_input, args.save_permits), area)
     out, report = build(
         collection, payload, area, permits, polygon_terrace_ids(pathlib.Path(args.polygons)), overrides.included_osm_ids,
-        overrides.hours,
+        overrides.hours, overrides.names,
     )
     write_collection(out, path)
     print_report(report)
