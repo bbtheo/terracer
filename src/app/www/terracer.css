@@ -193,6 +193,8 @@ html, body { height: 100%; margin: 0; background: #15151a; overscroll-behavior: 
 .row.on { background: linear-gradient(var(--row), var(--row)) 8px 0 / calc(100% - 16px) 100% no-repeat; }
 .mini .row { padding: 6px 16px; cursor: default; }
 .mini .row.on { background: none; }
+/* The card lets touches through to the sheet under it, all but its price button */
+.mini .edit { pointer-events: auto; }
 .title { display: flex; justify-content: space-between; align-items: baseline; gap: 8px; font-size: 14.5px; font-weight: 800; line-height: 1.2; }
 .title span { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .title em { font-style: normal; font-weight: 700; font-size: 12.5px; color: var(--mut); white-space: nowrap; }

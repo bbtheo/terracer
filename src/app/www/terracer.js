@@ -676,7 +676,16 @@
   };
   let zoom = start.zoom, zoomTarget = start.zoom;
 
-  const cardHeight = () => (picking ? 50 + 52 : 44 + 20) + MINI_H + 4;
+  // The closed list's card shows the selected venue as the list does: with its prices and the way in to change them.
+  const miniHeight = () => MINI_H + (selected ? (twoLines(selected) ? ROW_MORE_TWO : ROW_MORE) : 0);
+  const cardHeight = () => (picking ? 50 + 52 : 44 + 20) + miniHeight() + 4;
+  // The card's height follows the venue picked, and a sheet resting as the card stays one.
+  function sizeCard() {
+    if (!H) return;
+    const wasFullMap = Math.abs(topTarget - MAP_TOP) < 1;
+    MAP_TOP = wide ? H : H - 12 - cardHeight();
+    if (wasFullMap) topTarget = MAP_TOP;
+  }
   const viewCentreY = () => (wide ? (H - TIMEBAR_ROOM) / 2 : top / 2 + 8);
   const viewCentreX = () => (wide ? (LIST_ROOM + W - CARD_ROOM) / 2 : W / 2); // between the list and the price card
   const visibleBottom = () => (top >= MAP_TOP - 100 ? H : top);
@@ -735,7 +744,7 @@
     drinks.style.opacity = drinksShown;
     drinks.style.pointerEvents = drinksShown > 0.9 ? 'auto' : 'none';
     sheet.style.borderRadius = `${28 * nearTop}px ${28 * nearTop}px ${24 * e}px ${24 * e}px`;
-    mini.style.height = `${MINI_H * e}px`;
+    mini.style.height = `${miniHeight() * e}px`;
     mini.style.opacity = e;
     wrap.style.opacity = 1 - e;
     wrap.style.visibility = e > 0.97 ? 'hidden' : 'visible';
@@ -1338,7 +1347,7 @@
     }).join('');
     // Rows carry one price as plain text beside the note. On a phone the
     // selected row opens up to show every price; a wide window has the price card for that.
-    const inList = i !== undefined, open = inList && b === selected && !wide;
+    const inList = i !== undefined, open = b === selected && !wide;
     const place = inList ? ` data-i="${i}" style="top:${rowTop(i)}px"` : '';
     return `<div class="row${b === selected ? ' on' : ''}${open && twoLines(b) ? ' two' : ''}"${place}><div class="title"><span>${esc(b.n)}</span><em>${open ? note : pricedNote(b, note)}</em></div><div class="strip">${cells}</div>${open ? priceLine(b) : ''}</div>`;
   }
@@ -1364,6 +1373,7 @@
     if (scrollTo !== undefined) list.scrollTop = scrollTo;
     renderRows(true);
     mini.innerHTML = selected ? rowHtml(selected) : EMPTY;
+    sizeCard();
     syncCard();
   }
 
@@ -1763,6 +1773,12 @@
     const bar = order[row.dataset.i];
     if (!e.target.closest('.edit')) { selectBar(bar, false); return; }
     openPrices(bar);
+    if (e.target.closest('.ask')) editPrice(drink);
+  });
+  // The closed list's card has the same button for the venue it shows.
+  mini.addEventListener('click', (e) => {
+    if (!selected || !e.target.closest('.edit')) return;
+    openPrices(selected);
     if (e.target.closest('.ask')) editPrice(drink);
   });
   list.addEventListener('scroll', () => renderRows(false), { passive: true });
