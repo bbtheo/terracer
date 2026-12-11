@@ -97,7 +97,7 @@
     return Float64Array.from([...half(pts), ...half([...pts].reverse())].flat());
   }
 
-  let BLOCKS = [], ROADS = [], WATER = [], ROAD_WIDTHS = [], NORTH = [];
+  let BLOCKS = [], ROADS = [], RAILS = [], WATER = [], ROAD_WIDTHS = [], NORTH = [];
   // Beyond the north edge the city goes on. Where the edge is land, the page
   // draws more land with made-up woods on it: patches of trees of random size
   // and thickness, different on every visit, in one small picture.
@@ -153,13 +153,14 @@
     mapVersion++;
     requestFrame();
   }
-  let BLOCK_GRID = makeGrid([]), ROAD_GRID = makeGrid([]), mapVersion = 0;
+  let BLOCK_GRID = makeGrid([]), ROAD_GRID = makeGrid([]), RAIL_GRID = makeGrid([]), mapVersion = 0;
   function useMap(map) {
     BLOCKS = decodeLayer(map.blocks, 1, false).map(({ values, rings }) => {
       const ring = counterClockwise(rings[0]);
       return { height: values[0], ring, area: signedArea(ring), hull: null, ...boxOf(rings) };
     });
     ROADS = decodeLayer(map.roads, 1, false).map(({ values, rings }) => ({ width: values[0], line: rings[0], ...boxOf(rings) }));
+    RAILS = decodeLayer(map.rails || [], 0, false).map(({ rings }) => ({ line: rings[0], ...boxOf(rings) }));
     WATER = decodeLayer(map.water, 0, true).map(({ rings }) => ({ rings, ...boxOf(rings) }));
     ROAD_WIDTHS = [...new Set(ROADS.map((r) => r.width))].sort((a, b) => a - b);
     // Land carries on past the north edge.
@@ -167,6 +168,7 @@
     paintNorth(0);
     BLOCK_GRID = makeGrid(BLOCKS);
     ROAD_GRID = makeGrid(ROADS);
+    RAIL_GRID = makeGrid(RAILS);
     mapVersion++;
     requestFrame();
   }
@@ -501,11 +503,11 @@
   // without redrawing geometry: shadows (per sun position), water, and
   // streets with buildings. Each is one colour, recoloured in place.
   const layer = () => { const c = document.createElement('canvas'); return { canvas: c, g: c.getContext('2d'), colour: '' }; };
-  const shadowMask = layer(), waterMask = layer(), baseMask = layer();
+  const shadowMask = layer(), waterMask = layer(), baseMask = layer(), railMask = layer();
   // Trees add four more: the dappled shade they cast, and a crown's dark rim,
   // body and lit patch.
   const treeShade = layer(), treeDark = layer(), treeMid = layer(), treeLit = layer();
-  const MASKS = [shadowMask, waterMask, baseMask, treeShade, treeDark, treeMid, treeLit];
+  const MASKS = [shadowMask, waterMask, baseMask, railMask, treeShade, treeDark, treeMid, treeLit];
   const dpr = Math.min(window.devicePixelRatio || 1, 2);
   const still = matchMedia('(prefers-reduced-motion: reduce)').matches;
 
@@ -513,6 +515,9 @@
   const MIN_ZOOM = 0.5;
   const MIN_ROAD_PX = { 3: 0.8, 8: 1.5, 13: 2.5 };
   const FOOTPATHS_FADE = [3, 4.5]; // zoom over which the thinnest streets fade out
+  // A track's bed is wider than the 4.5 m between neighbouring tracks.
+  const RAIL_BED_M = 5.5, MIN_RAIL_BED_PX = 1.5, RAIL_BED_ALPHA = 0.3;
+  const RAIL_M = 1.4, MIN_RAIL_PX = 0.7, RAIL_ALPHA = 0.9, RAIL_TONE = 0.45;
   const HULL_ZOOM = 6; // from here shadows are cast from each building's outline hull
   const MAX_SHADOW_M = 260;
   const TREE_GREEN = '#7CC47A'; // spring, from the date ribbon
@@ -817,6 +822,7 @@
     }
     if (TREES && altitude > 0.3) { ctx.globalAlpha = TREE_SHADE_ALPHA; paint(treeShade, P.shade); ctx.globalAlpha = 1; }
     paint(shadowMask, P.shade);
+    if (RAILS.length) paint(railMask, railTone());
     if (WATER.length) paint(waterMask, P.water);
     if (BLOCKS.length || ROADS.length) paint(baseMask, P.bldg);
     if (TREES) {
@@ -947,6 +953,26 @@
     }
     w.fill('evenodd');
 
+    // Railway tracks: a faint bed that joins up where tracks run side by side,
+    // then a line per track. One path, so the bed is an even tint all over.
+    const t = railMask.g;
+    t.clearRect(0, 0, maskW(), maskH());
+    t.lineCap = t.lineJoin = 'round';
+    t.strokeStyle = railMask.colour = railTone();
+    t.beginPath();
+    for (const r of query(RAIL_GRID, left, south, right, north, found)) {
+      const l = r.line;
+      t.moveTo(ox + l[0] * k, oy - l[1] * k);
+      for (let q = 2; q < l.length; q += 2) t.lineTo(ox + l[q] * k, oy - l[q + 1] * k);
+    }
+    t.globalAlpha = RAIL_BED_ALPHA;
+    t.lineWidth = Math.max(RAIL_BED_M * k, MIN_RAIL_BED_PX);
+    t.stroke();
+    t.globalAlpha = RAIL_ALPHA;
+    t.lineWidth = Math.max(RAIL_M * k, MIN_RAIL_PX);
+    t.stroke();
+    t.globalAlpha = 1;
+
     // Streets are translucent, so they stay visible in both sun and shade.
     const g = baseMask.g;
     g.clearRect(0, 0, maskW(), maskH());
@@ -993,6 +1019,10 @@
     }
     return tones.value;
   }
+
+  // Tracks are a tone between shade and buildings: darker than sunlit ground,
+  // lighter than shade and than the ground at night, so they show on all three.
+  const railTone = () => mixHex(P.shade, P.bldg, RAIL_TONE);
 
   const blank = (m) => { const g = m.g; g.globalCompositeOperation = 'source-over'; g.clearRect(0, 0, maskW(), maskH()); g.fillStyle = m.colour = '#000000'; return g; };
 

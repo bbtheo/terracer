@@ -42,6 +42,7 @@ def _map():
         "bounds": geometry["bounds"],
         "blocks": [(values[0], rings[0]) for values, rings in D.decode_layer(geometry["blocks"], 1)],
         "roads": [(values[0], rings[0]) for values, rings in D.decode_layer(geometry["roads"], 1)],
+        "rails": [rings[0] for _, rings in D.decode_layer(geometry["rails"], 0)],
         "water": [rings for _, rings in D.decode_layer(geometry["water"], 0, rings_per_feature=True)],
     }
 
@@ -135,9 +136,9 @@ def test_default_centre_is_kallio():
 
 def test_map_geometry_is_not_inline():
     payload = _payload()
-    assert not {"blocks", "roads", "water"} & set(payload)
+    assert not {"blocks", "roads", "rails", "water"} & set(payload)
     geometry = json.loads(_data().map_json())
-    assert set(geometry) == {"blocks", "roads", "water", "north"}
+    assert set(geometry) == {"blocks", "roads", "rails", "water", "north"}
     assert all(isinstance(v, int) for v in geometry["blocks"][:200])
 
 
@@ -202,6 +203,17 @@ def test_map_has_streets_and_water():
         assert all(x0 - margin < x < x1 + margin and y0 - margin < y < y1 + margin for x, y in line)
     assert geometry["water"]
     assert all(len(ring) >= 3 for rings in geometry["water"] for ring in rings)
+
+
+def test_map_has_railway_tracks():
+    geometry = _map()
+    x0, y0, x1, y1 = geometry["bounds"]
+    assert geometry["rails"]
+    for line in geometry["rails"]:
+        assert len(line) >= 2
+        assert all(x0 <= x <= x1 and y0 <= y <= y1 for x, y in line)
+    # The main line leaves the map at its north edge, many tracks wide.
+    assert sum(max(y for _, y in line) >= y1 - 2 for line in geometry["rails"]) >= 8
 
 
 def test_payload_json_is_safe_in_a_script_tag():

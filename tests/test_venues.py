@@ -646,3 +646,45 @@ def test_a_stale_mirror_is_passed_over(monkeypatch):
     answers[fv.OVERPASS_ENDPOINTS[1]] = answers[fv.OVERPASS_ENDPOINTS[0]]
     answers[fv.OVERPASS_ENDPOINTS[2]] = {"osm3s": {"timestamp_osm_base": (now - dt.timedelta(days=30)).strftime("%Y-%m-%dT%H:%M:%SZ")}, "elements": [{"id": 1}, {"id": 2}, {"id": 3}]}
     assert len(fv.fetch_overpass("query")["elements"]) == 3
+
+
+# --- railway tracks for the map ---------------------------------------------------------------
+
+from src.preprocessing import fetch_map_base as fmb  # noqa: E402
+
+
+def _track(kind, lon, south, north, **tags):
+    return {
+        "type": "way",
+        "tags": {"railway": kind, **tags},
+        "geometry": [{"lat": south, "lon": lon}, {"lat": north, "lon": lon}],
+    }
+
+
+def test_rails_keep_railways_in_the_open():
+    payload = {
+        "elements": [
+            _track("rail", 24.94000, 60.170, 60.180),  # the main line, about 1.1 km
+            _track("rail", 24.94007, 60.172, 60.1725, service="siding"),  # 55 m, four metres beside it
+            _track("rail", 24.95000, 60.170, 60.180, tunnel="yes"),
+            _track("tram", 24.96000, 60.170, 60.180),
+            _track("rail", 24.97000, 60.170, 60.1705),  # 55 m on its own: a slipway
+            _track("subway", 24.98000, 60.170, 60.180, tunnel="no"),
+        ]
+    }
+    # The area stops halfway up, so every line is cut there.
+    area = gpd.GeoSeries([box(24.93, 60.16, 24.99, 60.175)], crs="EPSG:4326").to_crs(fmb.CRS).iloc[0]
+    rails = fmb.build_rails(payload, area)
+
+    lons = sorted(round(x, 3) for x in rails.geometry.centroid.to_crs("EPSG:4326").x)
+    assert lons == [24.94, 24.94, 24.98]
+    assert sorted(round(length, -1) for length in rails.length) == pytest.approx([60, 560, 560], abs=10)
+    assert rails.geometry.within(area.buffer(1)).all()
+
+
+def test_rails_query_asks_for_trains_and_metro_inside_the_map():
+    bounds = gpd.GeoSeries([box(24.93, 60.16, 24.99, 60.175)], crs="EPSG:4326").to_crs(fmb.CRS).total_bounds
+    query = fmb.rails_query(tuple(bounds))
+    assert '["railway"~"^(rail|subway)$"]' in query
+    south, west, north, east = (float(v) for v in query.split("](")[1].split(")")[0].split(","))
+    assert south < 60.16 + 1e-3 < 60.175 - 1e-3 < north and west < 24.93 + 1e-3 < 24.99 - 1e-3 < east

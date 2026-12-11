@@ -28,7 +28,7 @@ pixi run venues       # Fetch OpenStreetMap venues into data/terraces.geojson (k
 pixi run fetch_polygons # Fetch terrace permit polygons (Helsinki WFS), match to venues
 pixi run download_mesh # Download the 2 km mesh archives around the venues
 pixi run blocks       # Build map footprints (city WFS) with mesh-measured heights
-pixi run basemap      # Fetch map streets and water (city WFS)
+pixi run basemap      # Fetch map streets and water (city WFS) and railway tracks (OpenStreetMap)
 pixi run trees        # Place the map's trees from HSY's canopy data
 pixi run shadows      # Ray cast the sun/shade tables (about 5 minutes)
 pixi run sunshine     # Add finished days of FMI measured sunshine (also runs nightly in GitHub Actions)
@@ -42,7 +42,7 @@ pixi shell            # Enter the environment shell
 - `src/app/` - Shiny host (`app.py`), data bundling (`data.py`), visitor prices (`prices.py`), usage log (`usage.py`), where both are kept (`store.py`), client page (`www/terracer.js`, `www/terracer.css`)
 - `src/core/` - shared logic (sun position, ray casting, terrace model)
 - `data/raw/` - downloaded CityGML + mesh tiles (gitignored)
-- `data/processed/` - CityGML buildings parquet, `city_blocks.parquet` (map footprints with mesh heights), `map_roads.parquet` and `map_water.parquet` (map base), `map_trees.parquet` (a position and crown radius per tree)
+- `data/processed/` - CityGML buildings parquet, `city_blocks.parquet` (map footprints with mesh heights), `map_roads.parquet`, `map_water.parquet` and `map_rails.parquet` (map base), `map_trees.parquet` (a position and crown radius per tree)
 - `data/shadows/` - precomputed sun/shade tables
 - `data/weather/sunshine.csv` - measured sunshine per half-hour slot, per day (FMI Kumpula)
 - `data/terraces.geojson` - terrace locations + metadata (`source` is `curated` or `osm`)
@@ -78,6 +78,7 @@ pixi shell            # Enter the environment shell
 - Measured sunshine comes from the FMI sensor at Kumpula; half hours it misses are filled from cloud cover at Kaisaniemi (`src/app/sunshine.py`).
 - The map covers the covered area's box (`map_bounds` in `build_city_blocks.py`), which runs to open water in the west and south, widened to any venue near its edge.
 - Mesh archive `674500x2` is cut short on the city's server; `download_mesh` unpacks the part that can be read (the quarter next to Mustikkamaa).
+- Railway tracks come from OpenStreetMap, one line per track (`build_rails` in `fetch_map_base.py`): trains, and the metro where it runs above ground. Tunnels, trams and short stretches of track on their own (slipways, crane rails) are left out. The page draws them on a layer of their own (`railMask` in `terracer.js`), under the streets and buildings, as a faint bed with a line per track in a tone between shade and buildings, so they show on sunlit ground, in shade and at night.
 - Trees: the page gets only a position and a radius per tree (`build_trees` in `src/app/data.py`) and gives each crown a random outline when it opens. Zoomed out they are a flat tint, from the default zoom inwards individual crowns with dappled shade.
 - Where rays start (`compute_shadows.py`), in order of preference: a hand-traced outline or hand-placed spot from `data/venue_overrides.json`; a city permit outline; for OpenStreetMap venues, the pavement in front of the wall of the building the venue sits in (`facade_spots`); for curated bars, the nearest street-level ground. The city's 5 cm aerial photos (WMS `avoindata:Ortoilmakuva_2024_5cm`) show parasols and decks, and are the way to check or trace a terrace.
 - North of the map the page draws land with random woods wherever the map's north edge is land (`north` in the map file), fanning out at 45 degrees from both ends of each stretch; elsewhere beyond the edges it draws water.

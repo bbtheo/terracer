@@ -174,7 +174,7 @@ def fetch_overpass(query: str) -> dict:
                 stale = (when, endpoint, payload)
     if stale is not None:
         when, endpoint, payload = stale
-        print(f"WARNING: no mirror has current data. Using {endpoint}, data as of {when:%Y-%m-%d}: venues added or renamed since then are missing.")
+        print(f"WARNING: no mirror has current data. Using {endpoint}, data as of {when:%Y-%m-%d}: anything added or changed since then is missing.")
         return payload
     raise RuntimeError("Every Overpass endpoint failed:\n  " + "\n  ".join(errors))
 

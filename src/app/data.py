@@ -95,6 +95,11 @@ def load_water() -> gpd.GeoDataFrame:
     return gpd.read_parquet(DATA_DIR / "processed" / "map_water.parquet").to_crs(MAP_CRS)
 
 
+def load_rails() -> gpd.GeoDataFrame:
+    """Railway and above-ground metro tracks, one line each (see fetch_map_base)."""
+    return gpd.read_parquet(DATA_DIR / "processed" / "map_rails.parquet").to_crs(MAP_CRS)
+
+
 def load_trees() -> pd.DataFrame:
     """Tree positions (EPSG:3879) and crown radii in metres (see fetch_trees).
     Empty when the file is missing: the map then draws no trees."""
@@ -328,8 +333,8 @@ def _land_along_north_edge(water: list, bounds: list[int], shortest: int = 20) -
 def build_map() -> dict:
     """Map geometry as flat integer arrays of delta-coded metres from `origin`:
     blocks [height, n, points...], roads [width, n, points...],
-    water [ring count, then per ring n, points...]. `north` lists the land
-    stretches of the north edge as [west, east]."""
+    rails [n, points...], water [ring count, then per ring n, points...].
+    `north` lists the land stretches of the north edge as [west, east]."""
     origin = _origin()
 
     footprints = load_blocks()
@@ -348,6 +353,9 @@ def build_map() -> dict:
     ]
     roads = _spatial_order([r for r in roads if len(r[1]) >= 2], lambda f: f[1][0])
 
+    rails = [[tuple(_local(x, y, origin)) for x, y in line.coords] for line in load_rails().geometry]
+    rails = _spatial_order([line for line in rails if len(line) >= 2], lambda line: line[0])
+
     water = []
     for polygon in load_water().geometry:
         for part in getattr(polygon, "geoms", [polygon]):
@@ -362,6 +370,10 @@ def build_map() -> dict:
     flat_roads = []
     for width, line in roads:
         flat_roads += [width, len(line), *_deltas(line, cursor)]
+    cursor = [0, 0]
+    flat_rails = []
+    for line in rails:
+        flat_rails += [len(line), *_deltas(line, cursor)]
     cursor = [0, 0]
     flat_water = []
     for rings in water:
@@ -381,6 +393,7 @@ def build_map() -> dict:
         "north": _land_along_north_edge(water, bounds),
         "blocks": flat_blocks,
         "roads": flat_roads,
+        "rails": flat_rails,
         "water": flat_water,
     }
 

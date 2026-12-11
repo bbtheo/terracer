@@ -18,6 +18,7 @@ deploys directly from this GitHub repo and builds the Python environment from
 - **`data/`** — the precomputed inputs the app loads at startup
   (`terraces.geojson`, `processed/city_blocks.parquet`,
   `processed/map_roads.parquet`, `processed/map_water.parquet`,
+  `processed/map_rails.parquet`,
   `processed/map_trees.parquet`, `shadows/terrace_shadows.parquet`,
   `shadows/terrace_points.parquet`, about 2.1 MB in total). The page itself is
   about 360 kB, plus a 520 kB map file and a 400 kB tree file.
@@ -96,7 +97,7 @@ pixi run venues           # OpenStreetMap venues into data/terraces.geojson (cur
 pixi run fetch_polygons   # city terrace permits into data/terrace_polygons.geojson
 pixi run download_mesh --insecure   # 3D mesh archives around the venues (about 16 GB of downloads)
 pixi run blocks           # data/processed/city_blocks.parquet: footprints with heights
-pixi run basemap          # data/processed/map_roads.parquet + map_water.parquet
+pixi run basemap          # data/processed/map_roads.parquet, map_water.parquet and map_rails.parquet
 pixi run trees            # data/processed/map_trees.parquet: a position and crown radius per tree
 pixi run shadows          # data/shadows/*.parquet, about 4 minutes, under 12 GB of memory
 pixi run sunshine         # adds finished days to data/weather/sunshine.csv
