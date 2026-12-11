@@ -4788,29 +4788,6 @@
     {
       "type": "Feature",
       "properties": {
-        "id": "patisserie_teemu_aura",
-        "name": "Patisserie Teemu Aura",
-        "address": "Fredrikinkatu 19, 00120 Helsinki",
-        "maps_url": "https://www.google.com/maps/search/?api=1&query=60.1610618,24.9418403",
-        "amenity": "cafe",
-        "hours_text": null,
-        "hours_json": null,
-        "source": "osm",
-        "osm_id": "node/2150004573",
-        "basis": "outdoor_seating",
-        "level": null
-      },
-      "geometry": {
-        "type": "Point",
-        "coordinates": [
-          24.9418403,
-          60.1610618
-        ]
-      }
-    },
-    {
-      "type": "Feature",
-      "properties": {
         "id": "paulis",
         "name": "Pauli's",
         "address": null,
