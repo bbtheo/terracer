@@ -6,8 +6,12 @@ and SUPABASE_KEY settings. Without them the app keeps both in a local SQLite
 file, which is enough to develop and test with.
 
 Rows are plain dicts. A price report: venue_id, item, cents, kind (`report`,
-`vouch` or `pending`), visit, created_at. An event: visit, name, detail, created_at. Times
-are ISO 8601 in UTC. Zero Shiny imports, so this is testable on its own.
+`vouch` or `pending`), visit, created_at. A happy hour report has days,
+start_min and end_min in place of item and cents: the weekdays as bits with
+Monday the lowest, and minutes from midnight, all zero for "no happy hour".
+A closure report: venue_id, closed, visit, created_at. An event: visit, name,
+detail, created_at. Times are ISO 8601 in UTC. Zero Shiny imports, so this is
+testable on its own.
 """
 
 from __future__ import annotations
@@ -56,6 +60,33 @@ where w.kind = 'pending' and not w.hidden
     where n.kind = 'report' and not n.hidden and n.venue_id = w.venue_id and n.item = w.item), 0)
 """
 
+# A venue's happy hour is kept the same way as a price: the newest `report` row
+# shows, a change waits as `pending` for a second visitor, and hiding a bad
+# report brings back the one before it.
+CURRENT_HAPPY_HOURS_SQL = """
+select r.venue_id, r.days, r.start_min, r.end_min,
+  (select count(*) from happy_hours v
+    where not v.hidden and v.venue_id = r.venue_id and v.days = r.days and v.start_min = r.start_min and v.end_min = r.end_min
+      and ((v.kind = 'vouch' and v.id > r.id)
+        or (v.kind = 'pending' and v.id < r.id and v.id > coalesce((select max(p.id) from happy_hours p
+          where p.kind = 'report' and not p.hidden and p.venue_id = r.venue_id and p.id < r.id), 0)))) as vouches,
+  coalesce((select max(v.created_at) from happy_hours v
+    where v.kind = 'vouch' and not v.hidden and v.venue_id = r.venue_id
+      and v.days = r.days and v.start_min = r.start_min and v.end_min = r.end_min and v.id > r.id), r.created_at) as confirmed_at
+from happy_hours r
+where r.kind = 'report' and not r.hidden
+  and r.id = (select max(n.id) from happy_hours n
+    where n.kind = 'report' and not n.hidden and n.venue_id = r.venue_id)
+"""
+
+WAITING_HAPPY_HOURS_SQL = """
+select w.venue_id, w.days, w.start_min, w.end_min, w.visit
+from happy_hours w
+where w.kind = 'pending' and not w.hidden
+  and w.id > coalesce((select max(n.id) from happy_hours n
+    where n.kind = 'report' and not n.hidden and n.venue_id = w.venue_id), 0)
+"""
+
 _SQLITE_SCHEMA = f"""
 create table if not exists price_reports (
   id integer primary key autoincrement,
@@ -68,6 +99,25 @@ create table if not exists price_reports (
   hidden integer not null default 0
 );
 create index if not exists price_reports_venue on price_reports (venue_id, item, id);
+create table if not exists happy_hours (
+  id integer primary key autoincrement,
+  venue_id text not null,
+  days integer not null,
+  start_min integer not null,
+  end_min integer not null,
+  kind text not null,
+  visit text not null,
+  created_at text not null,
+  hidden integer not null default 0
+);
+create index if not exists happy_hours_venue on happy_hours (venue_id, id);
+create table if not exists closure_reports (
+  id integer primary key autoincrement,
+  venue_id text not null,
+  closed integer not null,
+  visit text not null,
+  created_at text not null
+);
 create table if not exists events (
   id integer primary key autoincrement,
   visit text not null,
@@ -79,9 +129,16 @@ drop view if exists current_prices;
 create view current_prices as {CURRENT_PRICES_SQL};
 drop view if exists waiting_prices;
 create view waiting_prices as {WAITING_PRICES_SQL};
+drop view if exists current_happy_hours;
+create view current_happy_hours as {CURRENT_HAPPY_HOURS_SQL};
+drop view if exists waiting_happy_hours;
+create view waiting_happy_hours as {WAITING_HAPPY_HOURS_SQL};
 """
 
 _PRICE_COLUMNS = ("venue_id", "item", "cents", "vouches", "confirmed_at")
+_REPORT_COLUMNS = ("venue_id", "item", "cents", "kind", "visit", "created_at")
+_HAPPY_COLUMNS = ("venue_id", "days", "start_min", "end_min", "vouches", "confirmed_at")
+_HAPPY_REPORT_COLUMNS = ("venue_id", "days", "start_min", "end_min", "kind", "visit", "created_at")
 
 
 def now_iso(seconds: float | None = None) -> str:
@@ -117,10 +174,41 @@ class SqliteStore:
         return [row[0] for row in rows]
 
     def add_report(self, row: dict) -> None:
+        self.add_reports([row])
+
+    def add_reports(self, rows: list[dict]) -> None:
+        with self._lock, self._db:
+            self._db.executemany(
+                f"insert into price_reports ({', '.join(_REPORT_COLUMNS)}) values (?, ?, ?, ?, ?, ?)",
+                [[row[k] for k in _REPORT_COLUMNS] for row in rows],
+            )
+
+    def current_happy_hours(self) -> list[dict]:
+        with self._lock:
+            rows = self._db.execute(f"select {', '.join(_HAPPY_COLUMNS)} from current_happy_hours").fetchall()
+        return [dict(zip(_HAPPY_COLUMNS, row)) for row in rows]
+
+    def waiting_happy_hours(self, venue: str, days: int, start: int, end: int) -> list[str]:
+        """The visits that reported this happy hour for a venue and still wait for a second."""
+        with self._lock:
+            rows = self._db.execute(
+                "select visit from waiting_happy_hours where venue_id = ? and days = ? and start_min = ? and end_min = ?",
+                [venue, days, start, end],
+            ).fetchall()
+        return [row[0] for row in rows]
+
+    def add_happy_hours(self, rows: list[dict]) -> None:
+        with self._lock, self._db:
+            self._db.executemany(
+                f"insert into happy_hours ({', '.join(_HAPPY_REPORT_COLUMNS)}) values (?, ?, ?, ?, ?, ?, ?)",
+                [[row[k] for k in _HAPPY_REPORT_COLUMNS] for row in rows],
+            )
+
+    def add_closure(self, row: dict) -> None:
         with self._lock, self._db:
             self._db.execute(
-                "insert into price_reports (venue_id, item, cents, kind, visit, created_at) values (?, ?, ?, ?, ?, ?)",
-                [row[k] for k in ("venue_id", "item", "cents", "kind", "visit", "created_at")],
+                "insert into closure_reports (venue_id, closed, visit, created_at) values (?, ?, ?, ?)",
+                [row["venue_id"], int(row["closed"]), row["visit"], row["created_at"]],
             )
 
     def add_events(self, rows: list[dict]) -> None:
@@ -141,18 +229,29 @@ class SupabaseStore:
             headers["Authorization"] = f"Bearer {key}"
         self._http = httpx.Client(base_url=url.rstrip("/") + "/rest/v1", headers=headers, timeout=10, transport=transport)
 
-    def current_prices(self) -> list[dict]:
+    def _all(self, path: str, columns: tuple[str, ...], order: str) -> list[dict]:
         rows: list[dict] = []
         while True:
-            response = self._http.get(
-                "/current_prices",
-                params={"select": ",".join(_PRICE_COLUMNS), "order": "venue_id,item", "limit": self.PAGE, "offset": len(rows)},
-            )
+            response = self._http.get(path, params={"select": ",".join(columns), "order": order, "limit": self.PAGE, "offset": len(rows)})
             response.raise_for_status()
             page = response.json()
             if not page:  # an empty page, not a short one: the project may allow fewer rows per request
                 return rows
             rows += page
+
+    def current_prices(self) -> list[dict]:
+        return self._all("/current_prices", _PRICE_COLUMNS, "venue_id,item")
+
+    def current_happy_hours(self) -> list[dict]:
+        return self._all("/current_happy_hours", _HAPPY_COLUMNS, "venue_id")
+
+    def waiting_happy_hours(self, venue: str, days: int, start: int, end: int) -> list[str]:
+        response = self._http.get(
+            "/waiting_happy_hours",
+            params={"select": "visit", "venue_id": f"eq.{venue}", "days": f"eq.{days}", "start_min": f"eq.{start}", "end_min": f"eq.{end}"},
+        )
+        response.raise_for_status()
+        return [row["visit"] for row in response.json()]
 
     def waiting(self, venue: str, item: str, cents: int) -> list[str]:
         response = self._http.get(
@@ -164,6 +263,15 @@ class SupabaseStore:
 
     def add_report(self, row: dict) -> None:
         self._insert("/price_reports", row)
+
+    def add_reports(self, rows: list[dict]) -> None:
+        self._insert("/price_reports", rows)
+
+    def add_happy_hours(self, rows: list[dict]) -> None:
+        self._insert("/happy_hours", rows)
+
+    def add_closure(self, row: dict) -> None:
+        self._insert("/closure_reports", row)
 
     def add_events(self, rows: list[dict]) -> None:
         self._insert("/events", rows)

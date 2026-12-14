@@ -105,7 +105,10 @@ async def _recent_sunshine() -> dict[str, str]:
 
 
 STORE = store.open_store()
-BOOK = prices.PriceBook(STORE, {bar["id"] for bar in D.build_payload()["bars"]})
+VENUES = {bar["id"] for bar in D.build_payload()["bars"]}
+LIMITS = prices.Limits()
+BOOK = prices.PriceBook(STORE, VENUES, limits=LIMITS)
+HOURS = prices.HappyHourBook(STORE, VENUES, limits=LIMITS)
 
 
 def server(input, output, session):
@@ -137,37 +140,39 @@ def server(input, output, session):
     @reactive.effect
     async def send_prices():
         try:
-            snapshot = await asyncio.to_thread(BOOK.snapshot)
+            shown = {"prices": await asyncio.to_thread(BOOK.snapshot), "happy": await asyncio.to_thread(HOURS.snapshot)}
         except Exception as error:  # the page still works without prices
             print(f"Could not read the prices: {error}", file=sys.stderr)
             return
-        await session.send_custom_message("terracer-prices", snapshot)
+        await session.send_custom_message("terracer-prices", shown)
 
     @reactive.effect
-    @reactive.event(input.terracer_price)
-    async def save_price():
-        """A price or a vouch from the page: {venue, item, cents, vouch}. The reply
-        carries the entry that shows, and `waiting` for a change that needs a second visitor."""
-        sent = input.terracer_price()
-        sent = sent if isinstance(sent, dict) else {}
-        venue, item, cents = sent.get("venue"), sent.get("item"), sent.get("cents")
-        reply = {"venue": venue, "item": item}
+    @reactive.event(input.terracer_report)
+    async def save_report():
+        """What a price card sends: prices and a happy hour to save, or to vouch
+        for (see `prices.take`). The reply carries what shows after it."""
+        sent = input.terracer_report()
         try:
-            kind, entry = await asyncio.to_thread(BOOK.submit, venue, item, cents, visit, bool(sent.get("vouch")))
-            reply["entry"] = entry
-            if kind == "pending":
-                reply["waiting"] = cents
-            if kind != "same":
-                await log([usage.row(visit, "price", {"venue": venue, "item": item, "cents": cents, "kind": kind}, time.time())])
-        except prices.Rejected as error:
-            reply["error"] = str(error)
-            if isinstance(venue, str) and isinstance(item, str):
-                reply["entry"] = BOOK.current(venue, item)
-            await log([usage.row(visit, "price_rejected", {"reason": str(error)}, time.time())])
+            reply, logs = await asyncio.to_thread(prices.take, BOOK, HOURS, sent, visit)
+            await log([usage.row(visit, name, detail, time.time()) for name, detail in logs])
         except Exception as error:
-            print(f"Could not save a price: {error}", file=sys.stderr)
-            reply["error"] = "Could not save the price, try again"
-        await session.send_custom_message("terracer-price", reply)
+            print(f"Could not save a report: {error}", file=sys.stderr)
+            reply = {"venue": sent.get("venue") if isinstance(sent, dict) else None, "errors": {"all": "Could not save that, try again"}}
+        await session.send_custom_message("terracer-report", reply)
+
+    @reactive.effect
+    @reactive.event(input.terracer_closed)
+    async def save_closed():
+        """A visitor says a venue has closed for good, or takes it back: {venue, closed}."""
+        sent = input.terracer_closed()
+        sent = sent if isinstance(sent, dict) else {}
+        try:
+            await asyncio.to_thread(prices.report_closed, STORE, VENUES, LIMITS, sent.get("venue"), sent.get("closed"), visit, time.time())
+            await log([usage.row(visit, "closed", {"venue": sent["venue"], "closed": sent["closed"]}, time.time())])
+        except prices.Rejected:
+            pass
+        except Exception as error:
+            print(f"Could not save a closure report: {error}", file=sys.stderr)
 
     @reactive.effect
     @reactive.event(input.terracer_events)
@@ -176,6 +181,7 @@ def server(input, output, session):
 
     async def ended():
         BOOK.forget(visit)
+        HOURS.forget(visit)
         now = time.time()
         await log([usage.row(visit, "end", {"seconds": round(now - started)}, now)], last=True)
 

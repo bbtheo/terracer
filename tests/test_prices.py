@@ -220,6 +220,180 @@ def test_a_failed_save_leaves_the_price_alone(tmp_path):
     assert book.current("a", "beer")[0] == 750
 
 
+def _books(tmp_path, clock=None):
+    clock = clock or Clock()
+    db = store.SqliteStore(tmp_path / "t.sqlite")
+    limits = prices.Limits(clock)
+    return prices.PriceBook(db, {"a", "b"}, clock, limits), prices.HappyHourBook(db, {"a", "b"}, clock, limits), db
+
+
+WEEKDAYS = 0b0011111  # Monday to Friday
+
+
+def test_a_happy_hour_price_is_a_price_of_its_own(tmp_path):
+    book, _ = _book(tmp_path)
+    assert book.submit("a", "beer", 790, "v1")[0] == "report"
+    assert book.submit("a", "beer_hh", 550, "v1")[0] == "report"
+    assert book.snapshot()["a"] == {"beer": book.current("a", "beer"), "beer_hh": book.current("a", "beer_hh")}
+    assert book.submit("a", "beer_hh", 500, "v2")[0] == "pending"
+    assert book.current("a", "beer")[0] == 790
+    # It may be half as low as the drink's normal price, and no lower.
+    assert book.submit("b", "beer_hh", 100, "v1")[0] == "report"
+    with pytest.raises(prices.Rejected):
+        book.submit("b", "beer", 100, "v1")
+    with pytest.raises(prices.Rejected):
+        book.submit("b", "beer_hh", 99, "v1")
+    assert set(prices.PRICED) == set(prices.ITEMS) | {item + prices.HAPPY for item in prices.ITEMS}
+    assert "HAPPY = '_hh'" in (APP / "www" / "terracer.js").read_text()
+
+
+def test_a_happy_hour_shows_and_a_change_waits(tmp_path):
+    clock = Clock()
+    _, hours, db = _books(tmp_path, clock)
+    assert hours.snapshot() == {}
+    assert hours.submit("a", [WEEKDAYS, 900, 1080], "v1") == ("report", [WEEKDAYS, 900, 1080, 0, int(clock.now)])
+    assert hours.submit("a", (WEEKDAYS, 900, 1080), "v2")[0] == "vouch"  # how Shiny hands a list over
+    # One visitor alone does not change it, and it can still be vouched for meanwhile.
+    assert hours.submit("a", [127, 960, 1140], "v3") == ("pending", [WEEKDAYS, 900, 1080, 1, int(clock.now)])
+    assert hours.submit("a", [127, 960, 1140], "v3")[0] == "pending"
+    assert db.waiting_happy_hours("a", 127, 960, 1140) == ["v3"]
+    assert hours.vouch("a", [WEEKDAYS, 900, 1080], "v4")[:4] == [WEEKDAYS, 900, 1080, 2]
+    clock.now += 3600
+    assert hours.submit("a", [127, 960, 1140], "v5") == ("report", [127, 960, 1140, 1, int(clock.now)])
+    assert db.waiting_happy_hours("a", 127, 960, 1140) == []
+    with pytest.raises(prices.Rejected):
+        hours.submit("a", [WEEKDAYS, 900, 1080], "v6", vouch=True)
+    assert hours.vouch("a", [WEEKDAYS, 900, 1080], "v6")[:3] == [127, 960, 1140]  # a stale vouch changes nothing
+    assert hours.current("a")[3] == 1
+    assert hours.current("b") is None
+
+
+def test_a_venue_can_be_said_to_have_no_happy_hour(tmp_path):
+    _, hours, _ = _books(tmp_path)
+    # The first word on a venue shows at once, whichever it is.
+    assert hours.submit("b", [0, 600, 700], "v1")[1][:3] == [0, 0, 0]
+    hours.submit("a", [WEEKDAYS, 900, 1080], "v1")
+    assert hours.submit("a", [0, 0, 0], "v2")[0] == "pending"
+    assert hours.current("a")[:3] == [WEEKDAYS, 900, 1080]
+    assert hours.submit("a", [0, 0, 0], "v3")[0] == "report"
+    assert hours.snapshot()["a"][:3] == [0, 0, 0]
+
+
+def test_the_store_agrees_with_the_happy_hour_book(tmp_path):
+    clock = Clock()
+    _, hours, db = _books(tmp_path, clock)
+    hours.submit("a", [WEEKDAYS, 900, 1080], "v1")
+    hours.submit("a", [WEEKDAYS, 900, 1080], "v2", vouch=True)
+    hours.submit("a", [96, 840, 1020], "v3")
+    hours.submit("a", [96, 840, 1020], "v4")
+    clock.now += 60
+    hours.submit("a", [96, 840, 1020], "v5", vouch=True)
+    hours.submit("a", [0, 0, 0], "v6")  # still waiting
+    hours.submit("b", [127, 960, 1140], "v1")
+    cached = hours.snapshot()
+    assert prices.HappyHourBook(db, {"a", "b"}, clock).snapshot() == cached
+    assert cached == {"a": [96, 840, 1020, 2, int(clock.now)], "b": [127, 960, 1140, 0, int(clock.now)]}
+    db._db.execute("update happy_hours set hidden = 1 where days = 96")
+    db._db.commit()
+    assert [(r["days"], r["vouches"]) for r in db.current_happy_hours()] == [(WEEKDAYS, 1), (127, 0)]
+
+
+@pytest.mark.parametrize(
+    "venue, hours",
+    [
+        ("nowhere", [WEEKDAYS, 900, 1080]),
+        ("a", [128, 900, 1080]),
+        ("a", [-1, 900, 1080]),
+        ("a", [WEEKDAYS, 1080, 900]),
+        ("a", [WEEKDAYS, 900, 900]),
+        ("a", [WEEKDAYS, 900, 1470]),
+        ("a", [WEEKDAYS, 905, 1080]),
+        ("a", [WEEKDAYS, 900]),
+        ("a", [WEEKDAYS, 900.0, 1080]),
+        ("a", [True, 900, 1080]),
+        ("a", "weekdays 15-18"),
+        ("a", None),
+    ],
+)
+def test_bad_happy_hours_are_turned_away(tmp_path, venue, hours):
+    _, book, db = _books(tmp_path)
+    with pytest.raises(prices.Rejected):
+        book.submit(venue, hours, "v1")
+    assert db.current_happy_hours() == []
+
+
+def test_a_card_is_saved_in_one_message(tmp_path):
+    book, hours, _ = _books(tmp_path)
+    reply, logs = prices.take(book, hours, {"venue": "a", "prices": {"beer": 790, "beer_hh": 550, "wine": 1}, "happy": (WEEKDAYS, 900, 1080)}, "v1")
+    assert reply["prices"]["beer"][0] == 790 and reply["prices"]["beer_hh"][0] == 550 and reply["prices"]["wine"] is None
+    assert reply["happy"][:3] == [WEEKDAYS, 900, 1080] and reply["happy_waiting"] is False
+    assert reply["waiting"] == {} and list(reply["errors"]) == ["wine"]
+    assert [name for name, _ in logs] == ["price", "price", "price_rejected", "happy_hour"]
+    # A second visitor's changes wait, and the reply says which.
+    reply, _ = prices.take(book, hours, {"venue": "a", "prices": {"beer": 820}, "happy": [0, 0, 0]}, "v2")
+    assert reply["prices"]["beer"][0] == 790 and reply["waiting"] == {"beer": 820}
+    assert reply["happy"][:3] == [WEEKDAYS, 900, 1080] and reply["happy_waiting"] is True
+    reply, _ = prices.take(book, hours, {"venue": "a", "happy": [WEEKDAYS, 900, 1500]}, "v3")
+    assert reply["errors"] == {"happy": "Pick the days and the hours"} and reply["happy"][:3] == [WEEKDAYS, 900, 1080]
+    for sent in ({"venue": "nowhere", "prices": {"beer": 700}}, {"venue": "a", "prices": {str(n): 700 for n in range(11)}}):
+        reply, _ = prices.take(book, hours, sent, "v4")
+        assert reply["errors"] and not any(reply["prices"].values())
+    assert prices.take(book, hours, {"venue": "a", "prices": {"beer": 700}, "vouch": True, "happy": "daily"}, "v4")[0]["errors"]
+    for sent in (None, "beer", ("a", 700), {"prices": "all"}):  # nothing in it to save
+        assert prices.take(book, hours, sent, "v4")[0]["errors"] == {}
+    assert book.snapshot() == {"a": {"beer": book.current("a", "beer"), "beer_hh": book.current("a", "beer_hh")}}
+
+
+def test_a_whole_card_is_vouched_for_at_once(tmp_path):
+    clock = Clock()
+    book, hours, db = _books(tmp_path, clock)
+    prices.take(book, hours, {"venue": "a", "prices": {"beer": 790, "beer_hh": 550, "wine": 850}, "happy": [WEEKDAYS, 900, 1080]}, "v1")
+    clock.now += 3600
+    # The visitor saw an older wine price: that one is left alone, the rest is backed.
+    seen = {"venue": "a", "prices": {"beer": 790, "beer_hh": 550, "wine": 800, "cider": 800}, "happy": [WEEKDAYS, 900, 1080], "vouch": True}
+    reply, logs = prices.take(book, hours, seen, "v2")
+    assert reply["prices"] == {"beer": [790, 1, int(clock.now)], "beer_hh": [550, 1, int(clock.now)], "wine": [850, 0, int(clock.now) - 3600], "cider": None}
+    assert reply["happy"] == [WEEKDAYS, 900, 1080, 1, int(clock.now)] and reply["errors"] == {}
+    assert [name for name, _ in logs] == ["check"]
+    # Asking again adds nothing, and the store counts the same.
+    assert prices.take(book, hours, seen, "v2")[0]["prices"]["beer"][1] == 1
+    assert {(r["item"], r["vouches"]) for r in db.current_prices()} == {("beer", 1), ("beer_hh", 1), ("wine", 0)}
+    assert db.current_happy_hours()[0]["vouches"] == 1
+    # However many prices are on it, a card counts once towards what a visit may send.
+    for n in range(prices.MAX_PER_VISIT - 2):
+        assert prices.take(book, hours, seen, "v2")[0]["errors"] == {}
+    assert prices.take(book, hours, seen, "v2")[0]["errors"] == {"all": "Too much at once, try again later"}
+    assert prices.take(book, hours, {**seen, "prices": {"vodka": 700}}, "v3")[0]["errors"]
+
+
+def test_prices_and_happy_hours_share_what_a_visit_may_send(tmp_path):
+    book, hours, _ = _books(tmp_path)
+    for n in range(prices.MAX_PER_VISIT - 1):
+        book.submit("a", "beer", 500 + n, "v1")
+    hours.submit("a", [WEEKDAYS, 900, 1080], "v1")
+    with pytest.raises(prices.Rejected):
+        hours.submit("a", [127, 900, 1080], "v1")
+    with pytest.raises(prices.Rejected):
+        book.submit("a", "beer", 900, "v1")
+    hours.forget("v1")
+    assert book.submit("a", "beer", 900, "v1")[0] == "pending"
+
+
+def test_a_closed_venue_is_reported_and_taken_back(tmp_path):
+    book, _, db = _books(tmp_path)
+    prices.report_closed(db, {"a", "b"}, book.limits, "a", True, "v1", 1_800_000_000)
+    prices.report_closed(db, {"a", "b"}, book.limits, "a", False, "v1", 1_800_000_060)
+    rows = db._db.execute("select venue_id, closed, visit, created_at from closure_reports order by id").fetchall()
+    assert rows == [("a", 1, "v1", "2027-01-15T08:00:00+00:00"), ("a", 0, "v1", "2027-01-15T08:01:00+00:00")]
+    for venue, closed in (("nowhere", True), ("a", "yes"), ("a", None), (["a"], True)):
+        with pytest.raises(prices.Rejected):
+            prices.report_closed(db, {"a", "b"}, book.limits, venue, closed, "v1", 1_800_000_000)
+    for n in range(prices.MAX_PER_VISIT - 2):
+        prices.report_closed(db, {"a", "b"}, book.limits, "b", True, "v1", 1_800_000_000)
+    with pytest.raises(prices.Rejected):
+        prices.report_closed(db, {"a", "b"}, book.limits, "b", True, "v1", 1_800_000_000)
+
+
 def test_the_migrations_hold_the_same_price_queries():
     squeeze = lambda text: " ".join(text.split())  # noqa: E731
     migrations = [path.read_text() for path in sorted((REPO / "supabase" / "migrations").glob("*.sql"))]
@@ -235,7 +409,9 @@ def test_the_migrations_hold_the_same_price_queries():
 
     assert squeeze(store.CURRENT_PRICES_SQL) in squeeze(newest("current_prices"))
     assert squeeze(store.WAITING_PRICES_SQL) in squeeze(newest("waiting_prices"))
-    for item in prices.ITEMS:
+    assert squeeze(store.CURRENT_HAPPY_HOURS_SQL) in squeeze(newest("current_happy_hours"))
+    assert squeeze(store.WAITING_HAPPY_HOURS_SQL) in squeeze(newest("waiting_happy_hours"))
+    for item in prices.PRICED:
         assert f"'{item}'" in "".join(migrations)
 
 
@@ -335,6 +511,36 @@ def test_supabase_asks_who_waits_for_a_price():
     db = store.SupabaseStore("https://x.supabase.co", "sb_secret_abc", transport=httpx.MockTransport(handler))
     assert db.waiting("node/1", "beer", 800) == ["v1", "v2"]
     assert seen == [("/rest/v1/waiting_prices", {"select": "visit", "venue_id": "eq.node/1", "item": "eq.beer", "cents": "eq.800"})]
+
+
+def test_supabase_keeps_happy_hours_and_closures():
+    seen = []
+    shown = [{"venue_id": "node/1", "days": WEEKDAYS, "start_min": 900, "end_min": 1080, "vouches": 2, "confirmed_at": "2026-12-10T12:00:00+00:00"}]
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        if request.method == "POST":
+            seen.append((request.url.path, json.loads(request.content)))
+            return httpx.Response(201)
+        seen.append((request.url.path, dict(request.url.params)))
+        if request.url.path.endswith("/waiting_happy_hours"):
+            return httpx.Response(200, json=[{"visit": "v1"}])
+        return httpx.Response(200, json=shown if request.url.params["offset"] == "0" else [])
+
+    db = _supabase(handler)
+    hours = prices.HappyHourBook(db, {"node/1"})
+    assert hours.snapshot() == {"node/1": [WEEKDAYS, 900, 1080, 2, store.epoch("2026-12-10T12:00:00+00:00")]}
+    assert seen[0][0] == "/rest/v1/current_happy_hours" and seen[0][1]["select"] == "venue_id,days,start_min,end_min,vouches,confirmed_at"
+    del seen[:]
+    assert hours.submit("node/1", [127, 960, 1140], "v2")[0] == "report"  # v1 was waiting with the same
+    assert seen[0] == ("/rest/v1/waiting_happy_hours", {"select": "visit", "venue_id": "eq.node/1", "days": "eq.127", "start_min": "eq.960", "end_min": "eq.1140"})
+    path, rows = seen[1]
+    assert path == "/rest/v1/happy_hours" and [(r["days"], r["start_min"], r["end_min"], r["kind"], r["visit"]) for r in rows] == [(127, 960, 1140, "report", "v2")]
+    del seen[:]
+    closure = {"venue_id": "node/1", "closed": True, "visit": "v1", "created_at": store.now_iso(0)}
+    db.add_closure(closure)
+    db.add_reports([{"venue_id": "node/1", "item": "beer", "cents": 750, "kind": "vouch", "visit": "v1", "created_at": store.now_iso(0)}] * 2)
+    assert seen[0] == ("/rest/v1/closure_reports", closure)
+    assert seen[1][0] == "/rest/v1/price_reports" and len(seen[1][1]) == 2
 
 
 def test_supabase_errors_are_raised():

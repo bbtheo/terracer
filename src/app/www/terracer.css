@@ -126,18 +126,24 @@ html, body { height: 100%; margin: 0; background: #15151a; overscroll-behavior: 
 .cells i.none { background: var(--slot); }
 .board-foot { padding: 10px 16px 0; font-size: 12.5px; font-weight: 700; color: var(--mut); }
 
-/* Prices: plain text on a row, every price on the selected row, and a panel
+/* Prices: plain text on a row, every price on the picked row, and a panel
    laid out like the leaderboard */
 .title em b { font-weight: 800; color: var(--ink); font-variant-numeric: tabular-nums; }
 .title em b.old { opacity: .55; }
+/* The normal price a happy hour undercuts */
+.title em s, .more s { text-decoration-thickness: 1.5px; opacity: .7; font-variant-numeric: tabular-nums; }
+/* The line under a happy hour's frame (ROW_CAPTION in terracer.js). Its spacer is as wide as the
+   strip is before the frame and shrinks where the words would not fit. */
+.under { display: flex; height: 15px; margin-top: 8px; font-size: 12.5px; line-height: 15px; white-space: nowrap; }
+.under i { flex: 0 1 auto; min-width: 0; }
+.under b { flex: none; font-weight: 800; }
+/* The picked row's prices (ROW_MORE in terracer.js, or ROW_LINE a line when they take more than one) */
 .more {
   display: flex; justify-content: space-between; align-items: center; gap: 8px; height: 22px; margin-top: 8px;
   font-size: 12.5px; font-weight: 700; color: var(--mut); white-space: nowrap;
 }
 .more span { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
 .more b { font-weight: 800; color: var(--ink); font-variant-numeric: tabular-nums; }
-/* More than three prices take two lines */
-.row.two .more { height: 38px; line-height: 19px; }
 /* A venue without prices asks for one */
 .more.ask span { color: var(--ink); }
 .more.ask .edit { background: var(--ink); color: var(--sheet); }
@@ -147,33 +153,75 @@ html, body { height: 100%; margin: 0; background: #15151a; overscroll-behavior: 
 }
 .edit::before { content: ''; position: absolute; inset: -9px -6px; }
 .edit:focus-visible { outline: 2px solid var(--sun); outline-offset: 2px; }
+
+/* The price panel: the happy hour, a price for every drink, then what to do about them */
 .price-list { flex: 1; min-height: 0; overflow-y: auto; overscroll-behavior: contain; touch-action: pan-y; scrollbar-width: none; padding: 16px 16px 0; }
 .price-list::-webkit-scrollbar { display: none; }
-.price-row { display: grid; grid-template-columns: 1fr auto; align-items: center; gap: 6px 12px; padding: 12px 0; border-top: 2px solid var(--slot); }
+.prices button { border: 0; font: inherit; cursor: pointer; }
+.prices button:focus-visible { outline: 2px solid var(--sun); outline-offset: 2px; }
+.prices button[disabled] { opacity: .45; cursor: default; }
 .price-what span { display: block; font-size: 16px; font-weight: 800; line-height: 1.2; }
-.price-what em, .price-meta { font-style: normal; font-size: 12.5px; font-weight: 700; color: var(--mut); }
-.price-now { font-size: 22px; font-weight: 800; font-variant-numeric: tabular-nums; white-space: nowrap; text-align: right; }
-.price-now.none { color: var(--mut); }
-/* When it was reported and what to do about it: two cells of the row's grid on a phone, one line on the card */
-.price-under { display: contents; }
-.price-acts { display: flex; justify-content: flex-end; gap: 6px; }
-.price-acts button, .price-form button {
-  flex: none; height: 34px; padding: 0 14px; border: 0; border-radius: 17px; cursor: pointer;
-  background: var(--slot); color: var(--ink); font-size: 13px; font-weight: 800;
+.price-what em { font-style: normal; font-size: 12.5px; font-weight: 700; color: var(--mut); }
+.hh { display: grid; grid-template-columns: 1fr auto; align-items: center; gap: 8px 12px; padding: 12px 0 14px; border-top: 2px solid var(--slot); }
+.hh > :nth-child(n + 3) { grid-column: 1 / -1; }
+.seg { display: flex; padding: 3px; border-radius: 20px; background: var(--slot); }
+.seg button { height: 32px; min-width: 50px; padding: 0 12px; border-radius: 16px; background: none; color: var(--ink); font-size: 13.5px; font-weight: 800; }
+.seg button.on { background: var(--ink); color: var(--sheet); }
+/* Setting the days and the hours: presets, or the day buttons and the slider that take their place */
+.chips { display: flex; gap: 4px; }
+.chips button { flex: 1; min-width: 0; height: 36px; padding: 0; border-radius: 18px; background: var(--slot); color: var(--ink); font-size: 13.5px; font-weight: 800; white-space: nowrap; }
+.chips.days button { height: 34px; font-size: 12.5px; }
+.chips button.on { background: var(--ink); color: var(--sheet); }
+.dayline { position: relative; height: 62px; margin: 2px 12px 0; touch-action: none; cursor: ew-resize; }
+.dayline .rail, .dayline .span { position: absolute; top: 42px; height: 4px; border-radius: 2px; background: var(--slot); }
+.dayline .rail { left: 0; right: 0; }
+.dayline .span { background: var(--ink); }
+.dayline .knob {
+  position: absolute; top: 30px; width: 28px; height: 28px; margin-left: -14px; padding: 0; border-radius: 14px;
+  background: var(--ink); border: 3px solid var(--sheet); box-shadow: 0 2px 6px #0003; touch-action: none; cursor: ew-resize;
 }
-.price-row button.main { background: var(--ink); color: var(--sheet); }
-.price-row button[disabled] { opacity: .5; cursor: default; }
-.price-form { grid-column: 1 / -1; display: flex; align-items: center; gap: 6px; }
-.price-form input {
-  flex: 1; min-width: 0; height: 40px; padding: 0 12px; border: 2px solid var(--slot); border-radius: 12px; outline: 0;
-  background: none; color: var(--ink); font: inherit; font-size: 18px; font-weight: 800; font-variant-numeric: tabular-nums;
-  user-select: text; -webkit-user-select: text;
+.dayline .knob::before { content: ''; position: absolute; inset: -9px; }
+.dayline .tag {
+  position: absolute; top: 0; transform: translateX(-50%); height: 26px; padding: 0 10px; border-radius: 13px; pointer-events: none;
+  display: grid; place-items: center; background: var(--ink); color: var(--sheet);
+  font-size: 13.5px; font-weight: 800; font-variant-numeric: tabular-nums; white-space: nowrap;
 }
-.price-form input:focus { border-color: var(--sun); }
-.price-form span { font-size: 18px; font-weight: 800; margin-right: 4px; }
-.price-row button:focus-visible { outline: 2px solid var(--sun); outline-offset: 2px; }
-.price-error { grid-column: 1 / -1; font-size: 12.5px; font-weight: 800; color: var(--sun); }
-.price-note { grid-column: 1 / -1; font-size: 12.5px; font-weight: 700; color: var(--mut); }
+.hours { position: relative; height: 16px; margin: -2px 12px 0; }
+.hours span { position: absolute; transform: translateX(-50%); font-size: 12px; font-weight: 700; color: var(--mut); }
+.hours span::before { content: attr(data-label); }
+/* A saved happy hour: its days and hours, and the day's strip with the frame */
+.sumrow { display: flex; justify-content: space-between; align-items: center; gap: 8px; }
+.sum { font-size: 20px; font-weight: 800; line-height: 1.15; font-variant-numeric: tabular-nums; }
+.hh-day { padding: 1px 0 2px; }
+.prices button.small { flex: none; height: 28px; padding: 0 12px; border-radius: 14px; background: var(--slot); color: var(--ink); font-size: 12.5px; font-weight: 800; white-space: nowrap; }
+/* The prices: one column, or two while the venue has a happy hour. A price is a button that turns into a field. */
+.grid { display: grid; grid-template-columns: 1fr 76px 88px; align-items: center; gap: 2px 8px; padding: 10px 0 0; border-top: 2px solid var(--slot); }
+.grid.one { grid-template-columns: 1fr 88px; }
+.grid .th { padding: 0 10px 4px 0; font-size: 12.5px; font-weight: 800; color: var(--mut); text-align: right; white-space: nowrap; }
+.grid .name { padding: 7px 0; font-size: 16px; font-weight: 800; line-height: 1.15; }
+.cell, .cell-form input {
+  display: block; width: 100%; height: 38px; padding: 0 10px; border: 2px solid transparent; border-radius: 12px;
+  background: none; color: var(--ink); font: inherit; font-size: 17px; font-weight: 800; font-variant-numeric: tabular-nums; text-align: right;
+}
+.prices button.cell { border: 2px solid transparent; }
+.cell.add { background: var(--slot); font-size: 18px; text-align: center; }
+.cell.typed { background: var(--row); }
+.cell.old { opacity: .55; }
+.cell-form { margin: 0; }
+.cell-form input { border-color: var(--sun); outline: 0; user-select: text; -webkit-user-select: text; }
+.hint, .price-error { padding: 8px 0 12px; font-size: 12.5px; font-weight: 700; color: var(--mut); }
+.price-error { font-weight: 800; color: var(--sun); }
+/* Under the prices: one button for the whole card, and the question for a venue that is gone */
+.price-foot { flex: none; padding: 0 16px; }
+.check, .gone {
+  display: flex; justify-content: space-between; align-items: center; gap: 10px; padding: 12px 0; border-top: 2px solid var(--slot);
+  font-size: 12.5px; font-weight: 700; color: var(--mut);
+}
+.check button, .gone.ask button { flex: none; height: 40px; padding: 0 18px; border-radius: 20px; background: var(--slot); color: var(--ink); font-size: 14px; font-weight: 800; white-space: nowrap; }
+.prices button.main { background: var(--ink); color: var(--sheet); }
+.gone { font-size: 13px; }
+.gone.ask { display: block; font-size: 16px; font-weight: 800; color: var(--ink); }
+.gone.ask div { display: flex; gap: 6px; margin-top: 10px; }
 .prices .board-foot { padding-bottom: calc(14px + env(safe-area-inset-bottom)); }
 
 /* Rows */
@@ -185,10 +233,7 @@ html, body { height: 100%; margin: 0; background: #15151a; overscroll-behavior: 
 .row { padding: 7px 16px; cursor: pointer; }
 /* Fixed height so only the rows in sight need to exist (ROW_H in terracer.js) */
 .list .row { position: absolute; left: 0; right: 0; height: 48px; }
-/* The selected row is taller by its line of prices, or two lines (ROW_MORE and ROW_MORE_TWO in terracer.js) */
-.list .row.on { height: 78px; }
-.list .row.on.two { height: 94px; }
-#app.wide .list .row.on { height: 48px; }
+/* On a phone the picked row is taller by what it opens up to show: terracer.js sets its height */
 .empty { padding: 7px 16px; font-size: 13px; font-weight: 700; color: var(--mut); }
 .row.on { background: linear-gradient(var(--row), var(--row)) 8px 0 / calc(100% - 16px) 100% no-repeat; }
 .mini .row { padding: 6px 16px; cursor: default; }
@@ -198,7 +243,7 @@ html, body { height: 100%; margin: 0; background: #15151a; overscroll-behavior: 
 .title { display: flex; justify-content: space-between; align-items: baseline; gap: 8px; font-size: 14.5px; font-weight: 800; line-height: 1.2; }
 .title span { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .title em { font-style: normal; font-weight: 700; font-size: 12.5px; color: var(--mut); white-space: nowrap; }
-.strip { display: flex; align-items: center; height: 12px; margin-top: 5px; }
+.strip { position: relative; display: flex; align-items: center; height: 12px; margin-top: 5px; }
 .strip i { flex: 1; display: block; }
 .strip .sun { height: 12px; background: var(--sun); opacity: calc(.28 + .72 * var(--f)); }
 .strip .sun.first { border-radius: 6px 0 0 6px; }
@@ -207,6 +252,15 @@ html, body { height: 100%; margin: 0; background: #15151a; overscroll-behavior: 
 .strip .shade { height: 5px; background: var(--slot); }
 .strip .past { opacity: .36; }
 .strip .sun.past { opacity: calc((.28 + .72 * var(--f)) * .42); }
+/* A happy hour is a frame around its hours */
+.frame { position: absolute; top: -4px; height: 20px; border: 2px solid var(--ink); border-radius: 8px; pointer-events: none; }
+/* The picked venue's strip says when its sun ends, where it ends. With no room after the sun, on its last stretch. */
+.ends {
+  position: absolute; top: -2px; height: 16px; padding: 0 4px; line-height: 16px; background: var(--row);
+  font-size: 11.5px; font-weight: 800; color: var(--sun); font-variant-numeric: tabular-nums;
+}
+.ends.tight { padding-right: 0; }
+.mini .ends { background: var(--sheet); }
 
 /* Where the phone is: a button on the map, hidden with the map */
 .locate {
@@ -314,7 +368,7 @@ html, body { height: 100%; margin: 0; background: #15151a; overscroll-behavior: 
    corner, level with the list (CARD_ROOM in terracer.js is its width plus
    margins). While it shows (#app.has-card) the time bar takes the gap between
    the two cards. A window too narrow for that keeps the bar's full width and
-   the card above it. Each drink takes two lines, or one where no price is known. */
+   the card above it. */
 #app.wide .prices {
   inset: auto 16px 134px auto; width: 320px; height: fit-content; max-height: calc(100% - 260px);
   border-radius: 24px;
@@ -329,17 +383,26 @@ html, body { height: 100%; margin: 0; background: #15151a; overscroll-behavior: 
 #app.wide .prices .board-sub { display: none; }
 #app.wide .prices .board-close { top: 9px; right: 9px; width: 30px; height: 30px; }
 #app.wide .prices .board-close svg { width: 13px; height: 13px; }
-/* In a short window the drinks scroll inside the card, and a thin bar says so */
+/* In a short window the card's middle scrolls, and a thin bar says so */
 #app.wide .prices .price-list { flex: 0 1 auto; padding: 10px 16px 0; scrollbar-width: thin; }
-#app.wide .prices .price-row { grid-template-columns: minmax(0, 1fr) auto; gap: 3px 10px; padding: 7px 0; }
-#app.wide .prices .price-what { display: flex; align-items: baseline; gap: 6px; min-width: 0; }
-#app.wide .prices .price-what span { flex: none; font-size: 14.5px; }
-#app.wide .prices .price-what em { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 12px; }
-#app.wide .prices .price-now { font-size: 16px; }
-#app.wide .prices .price-under { grid-column: 1 / -1; display: flex; justify-content: space-between; align-items: center; gap: 10px; }
-#app.wide .prices .price-meta, #app.wide .prices .price-note { font-size: 12px; line-height: 1.25; }
-#app.wide .prices .price-acts button, #app.wide .prices .price-form button { height: 26px; padding: 0 10px; border-radius: 13px; font-size: 12px; }
-#app.wide .prices .price-form input { height: 30px; padding: 0 10px; border-radius: 10px; font-size: 15px; }
-#app.wide .prices .price-form span { font-size: 15px; }
+#app.wide .prices .price-what span { font-size: 14.5px; }
+#app.wide .prices .price-what em { font-size: 12px; }
+#app.wide .prices .hh { gap: 6px 10px; padding: 8px 0 10px; }
+#app.wide .prices .seg button { height: 26px; min-width: 42px; padding: 0 10px; font-size: 12.5px; }
+#app.wide .prices .chips button { height: 30px; font-size: 12.5px; }
+#app.wide .prices .chips.days button { font-size: 12px; }
+#app.wide .prices .sum { font-size: 16px; }
+#app.wide .prices button.small { height: 26px; padding: 0 10px; font-size: 12px; }
+#app.wide .prices .grid { grid-template-columns: 1fr 64px 76px; padding-top: 8px; }
+#app.wide .prices .grid.one { grid-template-columns: 1fr 76px; }
+#app.wide .prices .grid .th { font-size: 12px; padding-right: 8px; }
+#app.wide .prices .grid .name { padding: 4px 0; font-size: 14.5px; }
+#app.wide .prices .cell, #app.wide .prices .cell-form input { height: 30px; padding: 0 8px; border-radius: 10px; font-size: 15px; }
+#app.wide .prices button.cell:hover:not(.add) { background: var(--line); }
+#app.wide .prices .hint, #app.wide .prices .price-error { padding: 6px 0 8px; font-size: 12px; }
+#app.wide .prices .check, #app.wide .prices .gone { padding: 8px 0; font-size: 12px; }
+#app.wide .prices .check button, #app.wide .prices .gone.ask button { height: 30px; padding: 0 14px; border-radius: 15px; font-size: 12.5px; }
+#app.wide .prices .gone.ask { font-size: 14.5px; }
+#app.wide .prices .gone.ask div { margin-top: 8px; }
 #app.wide .prices .board-foot { padding: 6px 16px 12px; font-size: 11.5px; line-height: 1.3; }
 
