@@ -437,6 +437,7 @@
       <button class="board-close round" aria-label="Back to the table"><svg width="18" height="18" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M3.5 3.5l9 9M12.5 3.5l-9 9"/></svg></button>
       <div class="board-head"><h2></h2><div class="board-sub">Prices reported by visitors</div></div>
       <div class="price-list"></div>
+      <div class="price-foot"></div>
       <div class="board-foot">Prices come from visitors and can be out of date. Terracer counts how the page is used, without cookies or anything that identifies you.</div>
     </div>`;
   const $ = (q) => app.querySelector(q);
@@ -448,7 +449,7 @@
   const drinks = $('.drinks'), drinkButton = $('.drink'), drinkMenu = $('.drink-menu'), drinkNote = $('.drink-note');
   const timebar = $('.timebar'), tbHead = $('.tb-head'), dateButtons = $('.date-buttons'), trackWrap = $('.track-wrap');
   const board = $('.board'), rangeBox = $('.range'), rangePill = $('.range-pill'), rangeStops = $('.range-stops'), boardList = $('.board-list');
-  const pricePanel = $('.prices'), priceHead = $('.prices h2'), priceList = $('.price-list');
+  const pricePanel = $('.prices'), priceHead = $('.prices h2'), priceList = $('.price-list'), priceFoot = $('.price-foot');
 
   // --- Server ---------------------------------------------------------------
   // The page needs its server only for prices, the usage log and the latest
@@ -531,8 +532,9 @@
   const TREE_SHADE_M = 120;
   const FLECK_TILE_M = 32, FLECK_PX_PER_M = 4;
   const ROW_H = 48; // keep in step with .list .row in terracer.css
-  const ROW_MORE = 30; // added to the selected row for its prices, as in .list .row.on
-  const ROW_MORE_TWO = 46; // the same when its prices take two lines, as in .list .row.on.two
+  const ROW_MORE = 30; // added to the picked row for one line of prices, as .more in terracer.css
+  const ROW_LINE = 19; // each line of them when there are more
+  const ROW_CAPTION = 23; // and for the line under a happy hour's frame, as .under
   const ROW_MARGIN = 8; // rows kept rendered past each edge of the list
   const MIN_VIEW_PX = 120; // a smaller map is a sliver, so the table keeps its bars
   const SETTLE_MS = 120;
@@ -677,7 +679,7 @@
   let zoom = start.zoom, zoomTarget = start.zoom;
 
   // The closed list's card shows the selected venue as the list does: with its prices and the way in to change them.
-  const miniHeight = () => MINI_H + (selected ? (twoLines(selected) ? ROW_MORE_TWO : ROW_MORE) : 0);
+  const miniHeight = () => MINI_H + (selected ? picked().more : 0);
   const cardHeight = () => (picking ? 50 + 52 : 44 + 20) + miniHeight() + 4;
   // The card's height follows the venue picked, and a sheet resting as the card stays one.
   function sizeCard() {
@@ -1179,7 +1181,7 @@
     const priced = zoom <= PRICE_ZOOM ? layoutMarks() : null;
     const draw = (b, sunny, isSelected) => {
       const m = priced && priced.get(b);
-      if (m && m.pill) { drawPill(b, m.text, sunny, isSelected); return; }
+      if (m && m.pill) { drawPill(b, m, sunny, isSelected); return; }
       drawDot(b, isSelected ? Math.max(s, 0.8) : s, sunny, isSelected);
       if (m) drawTag(b, m, sunny);
     };
@@ -1189,7 +1191,8 @@
     if (selected) draw(selected, isSunny(selected, slot), true);
   }
 
-  // Zoomed in, an open venue with a beer price is marked by the price itself.
+  // Zoomed in, an open venue with a price for the chosen drink is marked by the
+  // price itself, with a small clock in front while it is a happy hour price.
   // A closed one stays a plain dot. Where
   // two markers would touch, both stay dots with the price on a tag beside
   // them, on whichever side is free. A tag with no free side is left out, so
@@ -1199,7 +1202,7 @@
   const TAG_H = 17, TAG_PAD = 10, TAG_GAP = 5, TAG_ARROW = 4;
   const DOT_BOX = 9, SELECTED_DOT_BOX = 12; // half a dot's box, with its outline
   const PRICE_FONT = '800 11px Nunito, system-ui', SELECTED_PRICE_FONT = '800 12.5px Nunito, system-ui', LABEL_FONT = '800 13px Nunito, system-ui';
-  const shownPrice = (b) => { const known = PRICES[b.id]; return known && known[drink] ? known[drink][0] : null; };
+  const CLOCK_ROOM = 12, SELECTED_CLOCK_ROOM = 14, TAG_CLOCK_ROOM = 11; // what the clock adds to a marker's width
   const touches = (p, q) => Math.abs(p.X - q.X) < p.w + q.w && Math.abs(p.Y - q.Y) < p.h + q.h;
   let markLayout = new Map(), marksKey = '', pricesVersion = 0;
   function layoutMarks() {
@@ -1211,13 +1214,13 @@
     // are its centre, w and h half its size. The layout is the same wherever the map is panned.
     const boxes = [];
     for (const b of BARS) {
-      const cents = isOpen(b, slot) ? shownPrice(b) : null, on = b === selected, X = b.x / zoom, Y = -b.y / zoom;
+      const price = isOpen(b, slot) ? priceAt(b, drink, slot) : null, on = b === selected, X = b.x / zoom, Y = -b.y / zoom;
       const dot = on ? SELECTED_DOT_BOX : DOT_BOX;
-      if (cents === null) { boxes.push({ b, X, Y, w: dot, h: dot, dot, text: null }); continue; }
-      const text = euros(cents);
+      if (price === null) { boxes.push({ b, X, Y, w: dot, h: dot, dot, text: null }); continue; }
+      const text = euros(price.cents), happy = price.happy;
       ctx.font = on ? SELECTED_PRICE_FONT : PRICE_FONT;
-      const width = ctx.measureText(text).width;
-      boxes.push({ b, X, Y, w: (width + (on ? SELECTED_PILL_PAD : PILL_PAD)) / 2 + 1, h: (on ? SELECTED_PILL_H : PILL_H) / 2 + 1, dot, text, on, width });
+      const width = ctx.measureText(text).width + (on ? SELECTED_PILL_PAD : PILL_PAD) + (!happy ? 0 : on ? SELECTED_CLOCK_ROOM : CLOCK_ROOM);
+      boxes.push({ b, X, Y, w: width / 2 + 1, h: (on ? SELECTED_PILL_H : PILL_H) / 2 + 1, dot, text, on, happy });
     }
     // The selected venue's name sits above its marker and covers what is under it.
     if (selected) {
@@ -1228,41 +1231,60 @@
     for (const p of boxes) {
       if (p.text === null) { taken.push(p); continue; }
       if (boxes.some((q) => q !== p && touches(p, q))) crowded.push(p);
-      else { marks.set(p.b, { pill: true, text: p.text }); taken.push(p); }
+      else { marks.set(p.b, { pill: true, text: p.text, happy: p.happy }); taken.push(p); }
     }
     for (const p of crowded) taken.push({ b: p.b, X: p.X, Y: p.Y, w: p.dot, h: p.dot });
     // The selected venue picks its side first. Its name sits above it, so its tag never does.
     crowded.sort((p, q) => !!q.on - !!p.on);
     ctx.font = PRICE_FONT;
     for (const p of crowded) {
-      const w = (ctx.measureText(p.text).width + TAG_PAD) / 2, h = TAG_H / 2, reach = p.dot + TAG_GAP;
+      const w = (ctx.measureText(p.text).width + TAG_PAD + (p.happy ? TAG_CLOCK_ROOM : 0)) / 2, h = TAG_H / 2, reach = p.dot + TAG_GAP;
       const sides = [[reach + w, 0], [-reach - w, 0], [0, reach + h], [0, -reach - h]];
       for (const [dx, dy] of p.on ? sides.slice(0, 3) : sides) {
         const tag = { X: p.X + dx, Y: p.Y + dy, w: w + 1, h: h + 1 };
         if (taken.some((q) => q.b !== p.b && touches(tag, q))) continue;
         taken.push(tag);
-        marks.set(p.b, { pill: false, text: p.text, dx, dy, w: 2 * w, h: 2 * h });
+        marks.set(p.b, { pill: false, text: p.text, happy: p.happy, dx, dy, w: 2 * w, h: 2 * h });
         break;
       }
     }
     return marks;
   }
 
-  function drawPill(b, text, sunny, isSelected) {
-    const X = px(b.x), Y = py(b.y);
+  // A white clock face with its hands in the marker's colour: this price holds for a time.
+  function drawClock(X, Y, r, colour) {
+    ctx.save();
+    ctx.beginPath();
+    ctx.arc(X, Y, r + 0.4, 0, 7);
+    ctx.fillStyle = '#FFFFFF';
+    ctx.fill();
+    ctx.beginPath();
+    ctx.moveTo(X, Y - r * 0.55);
+    ctx.lineTo(X, Y);
+    ctx.lineTo(X + r * 0.5, Y);
+    ctx.lineWidth = 1.4;
+    ctx.lineCap = ctx.lineJoin = 'round';
+    ctx.strokeStyle = colour;
+    ctx.stroke();
+    ctx.restore();
+  }
+  function drawPill(b, m, sunny, isSelected) {
+    const X = px(b.x), Y = py(b.y), pad = isSelected ? SELECTED_PILL_PAD : PILL_PAD, room = !m.happy ? 0 : isSelected ? SELECTED_CLOCK_ROOM : CLOCK_ROOM;
     ctx.font = isSelected ? SELECTED_PRICE_FONT : PRICE_FONT;
-    const w = ctx.measureText(text).width + (isSelected ? SELECTED_PILL_PAD : PILL_PAD), h = isSelected ? SELECTED_PILL_H : PILL_H;
+    const w = ctx.measureText(m.text).width + pad + room, h = isSelected ? SELECTED_PILL_H : PILL_H;
+    const colour = sunny ? P.sun : P.dot;
     ctx.beginPath();
     ctx.roundRect(X - w / 2, Y - h / 2, w, h, h / 2);
-    ctx.fillStyle = sunny ? P.sun : P.dot;
+    ctx.fillStyle = colour;
     ctx.fill();
     ctx.lineWidth = isSelected ? 3 : 2;
     ctx.strokeStyle = '#FFFFFF';
     ctx.stroke();
+    if (m.happy) drawClock(X - w / 2 + pad / 2 + 3.5, Y, isSelected ? 4.6 : 4, colour);
     ctx.fillStyle = '#FFFFFF';
     ctx.textBaseline = 'middle';
     ctx.textAlign = 'center';
-    ctx.fillText(text, X, Y + 0.5);
+    ctx.fillText(m.text, X + room / 2, Y + 0.5);
   }
   // A tag takes its dot's colour and points at it with a small arrow.
   function drawTag(b, m, sunny) {
@@ -1292,11 +1314,12 @@
     ctx.fill();
     arrow();
     ctx.fill();
+    if (m.happy) drawClock(X - w + TAG_PAD / 2 + 3, Y, 3.6, sunny ? P.sun : P.dot);
     ctx.font = PRICE_FONT;
     ctx.fillStyle = '#FFFFFF';
     ctx.textBaseline = 'middle';
     ctx.textAlign = 'center';
-    ctx.fillText(m.text, X, Y + 0.5);
+    ctx.fillText(m.text, X + (m.happy ? TAG_CLOCK_ROOM / 2 : 0), Y + 0.5);
   }
 
   function drawDot(b, s, sunny, isSelected = false) {
@@ -1329,31 +1352,20 @@
     ctx.fillText(selected.n, labelX + labelW / 2, labelY + 12.5);
   }
 
+  // A row is the venue's name, the chosen drink's price and its strip of the
+  // day. The strip says when the sun is there, so the row has no words for that:
+  // only for what the strip cannot show.
   function rowHtml(b, i) {
-    const sky = skyRow(dateOf(doy));
-    const next = nextSun(b, slot);
-    // Unknown hours count as open all day, so a time would claim the bar is open then.
-    const note = hours(b) === null ? 'closed'
-      : next >= 0 && b.u ? 'hours unknown'
-      : isSunny(b, slot) ? `until ${fmt(SLOTS[slot + sunnyRun(b, slot) - 1] + 30)}`
-      : next >= 0 ? `from ${fmt(SLOTS[next])}` : 'no sun';
-    const cells = SLOTS.map((_, j) => {
-      if (!isOpen(b, j)) return '<i></i>';
-      const past = j < slot ? ' past' : '';
-      if (!isSunny(b, j)) return `<i class="shade${past}"></i>`;
-      const first = j === 0 || !isSunny(b, j - 1) ? ' first' : '';
-      const last = j === N - 1 || !isSunny(b, j + 1) ? ' last' : '';
-      return `<i class="sun${first}${last}${past}" style="--f:${sky[j] ?? 1}"></i>`;
-    }).join('');
-    // Rows carry one price as plain text beside the note. On a phone the
-    // selected row opens up to show every price; a wide window has the price card for that.
-    const inList = i !== undefined, open = b === selected && !wide;
-    const place = inList ? ` data-i="${i}" style="top:${rowTop(i)}px"` : '';
-    return `<div class="row${b === selected ? ' on' : ''}${open && twoLines(b) ? ' two' : ''}"${place}><div class="title"><span>${esc(b.n)}</span><em>${open ? note : pricedNote(b, note)}</em></div><div class="strip">${cells}</div>${open ? priceLine(b) : ''}</div>`;
+    const note = !isOpen(b, slot) ? 'closed' : b.u ? 'hours unknown' : '';
+    // On a phone the picked row opens up and lists every price itself; a wide window has the price card for that.
+    const inList = i !== undefined, on = b === selected, open = on && !wide;
+    const said = [open ? '' : rowPrice(b), note].filter(Boolean).join(' · ');
+    const place = inList ? ` data-i="${i}" style="top:${rowTop(i)}px${open ? `;height:${ROW_H + picked().more}px` : ''}"` : '';
+    return `<div class="row${on ? ' on' : ''}"${place}><div class="title"><span>${esc(b.n)}</span><em>${said}</em></div>${stripHtml(b, on)}${open ? picked().html : ''}</div>`;
   }
 
-  // Rows below the selected one sit lower by the room its prices take.
-  const rowTop = (i) => i * ROW_H + (!wide && selected && rowOf.has(selected) && i > rowOf.get(selected) ? (twoLines(selected) ? ROW_MORE_TWO : ROW_MORE) : 0);
+  // Rows below the picked one sit lower by the room it takes to open up.
+  const rowTop = (i) => i * ROW_H + (!wide && selected && rowOf.has(selected) && i > rowOf.get(selected) ? picked().more : 0);
 
   // Only the rows in sight, plus a margin, exist; scrolling fills in the rest.
   const EMPTY = '<div class="empty">No terraces in view</div>';
@@ -1741,8 +1753,8 @@
   // On a wide window the arrow keys move the time from anywhere on the page.
   document.addEventListener('keydown', (e) => {
     if (e.key === 'Escape' && !drinkMenu.hidden) { openDrinks(false); return; }
-    if (e.key === 'Escape' && !pricePanel.hidden) { if (editing) editPrice(null); else shutPrices(); return; }
-    if (!wide || e.defaultPrevented || !board.hidden || editing || e.altKey || e.ctrlKey || e.metaKey) return;
+    if (e.key === 'Escape' && !pricePanel.hidden) { if (changing()) cancelChanges(); else shutPrices(); return; }
+    if (!wide || e.defaultPrevented || !board.hidden || changing() || e.altKey || e.ctrlKey || e.metaKey) return;
     if (e.key !== 'ArrowLeft' && e.key !== 'ArrowRight') return;
     e.preventDefault();
     stepValue(e.key === 'ArrowLeft' ? -1 : 1);
@@ -1773,13 +1785,13 @@
     const bar = order[row.dataset.i];
     if (!e.target.closest('.edit')) { selectBar(bar, false); return; }
     openPrices(bar);
-    if (e.target.closest('.ask')) editPrice(drink);
+    if (e.target.closest('.ask')) openCell(drink);
   });
   // The closed list's card has the same button for the venue it shows.
   mini.addEventListener('click', (e) => {
     if (!selected || !e.target.closest('.edit')) return;
     openPrices(selected);
-    if (e.target.closest('.ask')) editPrice(drink);
+    if (e.target.closest('.ask')) openCell(drink);
   });
   list.addEventListener('scroll', () => renderRows(false), { passive: true });
 
@@ -1982,8 +1994,12 @@
   }
 
   // --- Prices ---------------------------------------------------------------
-  // Visitors report what a drink costs and vouch for prices that still hold.
-  // PRICES is { venue id: { item: [cents, vouches, confirmed (s since 1970)] } }.
+  // Visitors report what a drink costs and when a venue's happy hour is, and
+  // vouch for what still holds.
+  // PRICES is { venue id: { item: [cents, vouches, confirmed (s since 1970)] } },
+  // where a drink's happy hour price is an item of its own: the drink's key with HAPPY on the end.
+  // HAPPY_HOURS is { venue id: [days, start, end, vouches, confirmed] }: the weekdays as
+  // bits with Monday the lowest, and minutes from midnight. No days: the venue has none.
   const ITEMS = [
     { key: 'beer', name: 'Beer', short: 'Beer', ask: 'a beer', hint: '0.5 l, the cheapest on tap', prefix: 'beer ',
       icon: '<path d="M6 8h9v10a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2z"/><path d="M15 10.5h1.5a2 2 0 0 1 2 2v1.5a2 2 0 0 1-2 2H15"/><path d="M6 8a2.6 2.6 0 0 1 1.6-4.4 3.2 3.2 0 0 1 5.8 0A2.6 2.6 0 0 1 15 8"/>' },
@@ -1996,89 +2012,260 @@
     { key: 'coffee', name: 'Coffee', short: 'Coffee', ask: 'a coffee', hint: 'A regular filter coffee', prefix: 'coffee ',
       icon: '<path d="M5 10h11v4a4 4 0 0 1-4 4H9a4 4 0 0 1-4-4z"/><path d="M16 11h1.2a2.4 2.4 0 0 1 0 4.8H16"/><path d="M8.5 4v2.5M12.5 4v2.5M4 21h13"/>' },
   ];
-  const BACKED_KEY = 'terracer-backed'; // the prices this browser reported or vouched for
+  const HAPPY = '_hh';
+  const BACKED_KEY = 'terracer-backed'; // what this browser reported or vouched for
   const DRINK_KEY = 'terracer-drink'; // the drink whose price the map and the list show
-  const UNCONFIRMED_KEY = 'terracer-unconfirmed'; // changed prices this browser reported that wait for a second visitor
+  const UNCONFIRMED_KEY = 'terracer-unconfirmed'; // changes this browser reported that have not replaced what everyone sees
+  const CLOSED_KEY = 'terracer-closed'; // venues this browser said have closed for good
   const OLD_PRICE_DAYS = 120;
   const REPLY_WAIT_MS = 10e3;
-  let PRICES = {}, priceBar = null, editing = null, draft = '', saving = null, savingTimer = 0, priceError = null, cardShut = false;
-  // unconfirmed is { 'venue|item': [cents reported, cents that showed then] }.
-  let backed = {}, unconfirmed = {}, drink = 'beer', drinkNoteTimer = 0;
+  let PRICES = {}, HAPPY_HOURS = {}, priceBar = null, cardShut = false;
+  // What is being changed on the card: the price being typed (`cell`, an item's
+  // key), what has been typed so far ({ key: text }), and a happy hour being set (`plan`).
+  let cell = null, typed = {}, plan = null, saving = null, savingTimer = 0, priceError = null, asking = false;
+  // backed and unconfirmed are keyed 'venue|item', or 'venue|hh' for the happy hour, whose
+  // value is its days and hours as text. unconfirmed holds [what was reported, what showed then, when].
+  // Until a change replaces what everyone sees, the browser that sent it shows it as if it had.
+  let backed = {}, unconfirmed = {}, saidClosed = [], drink = 'beer', drinkNoteTimer = 0;
   try {
     backed = JSON.parse(localStorage.getItem(BACKED_KEY)) || {};
     unconfirmed = JSON.parse(localStorage.getItem(UNCONFIRMED_KEY)) || {};
+    saidClosed = JSON.parse(localStorage.getItem(CLOSED_KEY)) || [];
     const kept = localStorage.getItem(DRINK_KEY);
     if (ITEMS.some((it) => it.key === kept)) drink = kept;
   } catch { /* storage off */ }
+  const keep = () => {
+    try {
+      localStorage.setItem(BACKED_KEY, JSON.stringify(backed));
+      localStorage.setItem(UNCONFIRMED_KEY, JSON.stringify(unconfirmed));
+      localStorage.setItem(CLOSED_KEY, JSON.stringify(saidClosed));
+    } catch { /* storage off */ }
+  };
 
   const euros = (cents) => (cents / 100).toFixed(2).replace('.', ',');
   const priceAge = (seconds) => daysBetween(new Date(seconds * 1000), new Date());
   const ago = (days) => (days < 1 ? 'today' : days < 2 ? 'yesterday' : days < 14 ? `${days} days ago` : days < 63 ? `${Math.round(days / 7)} weeks ago` : `${Math.round(days / 30)} months ago`);
+  const drinkOf = (key) => ITEMS.find((it) => key === it.key || key === it.key + HAPPY);
+  const priceName = (key) => `${drinkOf(key).name}${key.endsWith(HAPPY) ? ' at happy hour' : ''}`;
+
+  // What this browser shows: its own change while that waits, otherwise what everyone sees.
+  const hoursKey = (h) => `${h[0]} ${h[1]} ${h[2]}`;
+  function seenPrice(venue, key) {
+    const own = unconfirmed[`${venue}|${key}`], entry = (PRICES[venue] || {})[key];
+    return own && entry && entry[0] === own[1] ? [own[0], 0, own[2] ?? entry[2]] : entry;
+  }
+  function seenHappy(venue) {
+    const own = unconfirmed[`${venue}|hh`], entry = HAPPY_HOURS[venue];
+    return own && entry && hoursKey(entry) === own[1] ? [...own[0].split(' ').map(Number), 0, own[2]] : entry;
+  }
+  // The happy hour on the chosen day, as [start, end], and whether it is on in a slot.
+  const happyToday = (b) => { const h = seenHappy(b.id); return h && (h[0] >> weekday) & 1 ? [h[1], h[2]] : null; };
+  const happyOn = (b, j) => { const h = happyToday(b); return !!h && isOpen(b, j) && h[0] <= SLOTS[j] && SLOTS[j] < h[1]; };
+  // What a drink costs in a slot: the happy hour price while that is on, with the normal one it undercuts.
+  function priceAt(b, key, j) {
+    const normal = seenPrice(b.id, key), cut = happyOn(b, j) ? seenPrice(b.id, key + HAPPY) : null;
+    if (cut) return { cents: cut[0], was: normal && normal[0] > cut[0] ? normal[0] : null, at: cut[2], happy: true };
+    return normal ? { cents: normal[0], was: null, at: normal[2], happy: false } : null;
+  }
+
+  const DAY_NAMES = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
+  const LONG_DAYS = ['Mondays', 'Tuesdays', 'Wednesdays', 'Thursdays', 'Fridays', 'Saturdays', 'Sundays'];
+  function daysText(mask) {
+    if (mask === 127) return 'Every day';
+    const on = DAY_NAMES.map((_, k) => (mask >> k) & 1);
+    const first = on.indexOf(1), last = on.lastIndexOf(1), count = on.reduce((sum, v) => sum + v, 0);
+    if (count === 1) return DAY_NAMES[first];
+    return count === last - first + 1 ? `${DAY_NAMES[first]}–${DAY_NAMES[last]}` : DAY_NAMES.filter((_, k) => on[k]).join(', ');
+  }
+  const shortHour = (m) => (m % 60 ? `${Math.floor(m / 60)}:${String(m % 60).padStart(2, '0')}` : `${m / 60}`);
+  const spanText = (start, end) => `${shortHour(start)}–${shortHour(end)}`;
 
   // A row carries the chosen drink's price, or failing that the first other one known, with its name.
-  function pricedNote(b, note) {
-    const known = PRICES[b.id];
-    const item = known && (ITEMS.find((it) => it.key === drink && known[drink]) || ITEMS.find((it) => known[it.key]));
-    if (!item) return note;
-    const [cents, , confirmed] = known[item.key];
-    return `<b${priceAge(confirmed) > OLD_PRICE_DAYS ? ' class="old"' : ''}>${item.key === drink ? '' : item.prefix}${euros(cents)}\u00a0€</b> · ${note}`;
+  function rowPrice(b) {
+    let item = ITEMS.find((it) => it.key === drink), p = priceAt(b, drink, slot);
+    if (!p) for (const it of ITEMS) { p = priceAt(b, it.key, slot); if (p) { item = it; break; } }
+    if (!p) return '';
+    const name = item.key === drink ? '' : item.prefix, was = p.was === null ? '' : `<s>${euros(p.was)}</s> `;
+    return `${name}${was}<b${priceAge(p.at) > OLD_PRICE_DAYS ? ' class="old"' : ''}>${euros(p.cents)} €</b>`;
   }
-  // The selected row lists them all, with the way in to change them. More
-  // than LINE_PRICES do not fit a phone's width, so they go on two lines.
-  const LINE_PRICES = 3;
-  const twoLines = (b) => { const known = PRICES[b.id]; return !!known && ITEMS.filter((it) => known[it.key]).length > LINE_PRICES; };
-  function priceLine(b) {
-    const known = PRICES[b.id] || {};
-    const each = ITEMS.filter((it) => known[it.key]).map((it) => `${it.short} <b>${euros(known[it.key][0])}</b>`);
-    const all = each.length > LINE_PRICES ? `${each.slice(0, LINE_PRICES).join(' · ')}<br>${each.slice(LINE_PRICES).join(' · ')}` : each.join(' · ');
-    if (all) return `<div class="more"><span>${all}</span><button class="edit">Edit</button></div>`;
-    // No price at all: ask for the chosen drink's, and the button goes straight to typing it.
-    return `<div class="more ask"><span>Know what ${ITEMS.find((it) => it.key === drink).ask} costs here?</span><button class="edit">Add price</button></div>`;
+
+  // On a phone the picked row opens up: a line under its happy hour's frame
+  // says when that is, and every price is listed with the way in to change them.
+  // The prices take as many lines as the row's width asks for.
+  const measure = document.createElement('canvas').getContext('2d');
+  const MORE_FONT = '800 12.5px Nunito, system-ui', MORE_LINES = 3;
+  let pickedKey = '', pickedInfo = null;
+  function picked() {
+    const key = `${selected.id} ${slot} ${doy} ${drink} ${pricesVersion} ${W}`;
+    if (key === pickedKey) return pickedInfo;
+    const b = selected, today = happyToday(b);
+    // The line starts under the frame's left edge, and gives way to the left where it would not fit.
+    const under = today
+      ? `<div class="under"><i style="flex-basis:${clamp((today[0] - SLOTS[0]) / 30 / N, 0, 1) * 100}%"></i><b>${happyOn(b, slot) ? `Happy hour until ${fmt(today[1])}` : `Happy hour ${spanText(today[0], today[1])}`}</b></div>`
+      : '';
+    measure.font = MORE_FONT;
+    const room = W - 20 - 32 - 60, gap = measure.measureText(' · ').width; // inside the closed list's card, beside the button
+    const lines = [[]];
+    let used = 0;
+    for (const it of ITEMS) {
+      const p = priceAt(b, it.key, slot);
+      if (!p) continue;
+      const was = p.was === null ? '' : `${euros(p.was)} `;
+      const width = measure.measureText(`${it.short} ${was}${euros(p.cents)}`).width;
+      if (lines[lines.length - 1].length && used + gap + width > room && lines.length < MORE_LINES) { lines.push([]); used = 0; }
+      used += (lines[lines.length - 1].length ? gap : 0) + width;
+      lines[lines.length - 1].push(`${it.short} ${was && `<s>${was.trim()}</s> `}<b>${euros(p.cents)}</b>`);
+    }
+    const n = lines.length;
+    const prices = lines[0].length
+      ? `<div class="more"${n > 1 ? ` style="height:${ROW_LINE * n}px;line-height:${ROW_LINE}px"` : ''}><span>${lines.map((line) => line.join(' · ')).join('<br>')}</span><button class="edit">Edit</button></div>`
+      // No price at all: ask for the chosen drink's, and the button goes straight to typing it.
+      : `<div class="more ask"><span>Know what ${ITEMS.find((it) => it.key === drink).ask} costs here?</span><button class="edit">Add price</button></div>`;
+    pickedKey = key;
+    pickedInfo = { html: under + prices, more: (under ? ROW_CAPTION : 0) + (n > 1 ? 8 + ROW_LINE * n : ROW_MORE) };
+    return pickedInfo;
   }
 
   // On a wide window the panel is a card at the right of the map that follows
   // the selected venue until it is closed. Picking a venue brings it back.
+  const changing = () => cell !== null || plan !== null || Object.keys(typed).length > 0;
   function syncCard() {
     if (!wide) return;
     if (!selected || cardShut) { if (priceBar) closePrices(); return; }
-    if (priceBar !== selected && !editing && !saving) openPrices(selected, true);
+    if (changing() || saving) return;
+    if (priceBar !== selected) openPrices(selected, true); else renderPrices(); // the card says what holds at the chosen time
   }
 
-  // The changed price this browser reported for a venue's drink, while the old one still shows.
-  function ownUnconfirmed(venue, item) {
-    const own = unconfirmed[`${venue}|${item}`], entry = (PRICES[venue] || {})[item];
-    return own && entry && entry[0] === own[1] ? own[0] : null;
+  // A happy hour being set: days as bits, start and end in minutes (null until
+  // picked), and whether the presets have given way to the day buttons and the slider.
+  const DAY_SETS = [[31, 'Mon–Fri'], [127, 'Every day']];
+  const HOUR_SETS = [[840, 1020], [900, 1080], [960, 1140]];
+  const SLIDER_LO = SLOTS[0], SLIDER_HI = SLOTS[N - 1] + 30;
+  const planReady = () => plan.days > 0 && plan.start !== null;
+  function startPlan() {
+    // From the happy hour shown. After this browser said there is none, from the one everyone still sees.
+    const seen = seenHappy(priceBar.id), now = seen && seen[0] > 0 ? seen : HAPPY_HOURS[priceBar.id], has = !!now && now[0] > 0;
+    plan = { days: has ? now[0] : 0, start: has ? now[1] : null, end: has ? now[2] : null };
+    plan.fineDays = has && !DAY_SETS.some(([mask]) => mask === plan.days);
+    plan.fineHours = has && !HOUR_SETS.some(([a, z]) => a === plan.start && z === plan.end);
+  }
+  function planHtml() {
+    const days = plan.fineDays
+      ? `<div class="chips days">${DAY_NAMES.map((d, k) => `<button data-day="${k}" class="${(plan.days >> k) & 1 ? 'on' : ''}" aria-pressed="${!!((plan.days >> k) & 1)}" aria-label="${LONG_DAYS[k]}">${d.slice(0, 2)}</button>`).join('')}</div>`
+      : `<div class="chips">${DAY_SETS.map(([mask, text]) => `<button data-days="${mask}" class="${plan.days === mask ? 'on' : ''}" aria-pressed="${plan.days === mask}">${text}</button>`).join('')}<button data-act="other-days">Other days</button></div>`;
+    const at = (m) => ((m - SLIDER_LO) / (SLIDER_HI - SLIDER_LO)) * 100;
+    const knob = (k, text) => `<button class="knob" data-knob="${k}" role="slider" aria-label="${text}" aria-valuemin="${SLIDER_LO}" aria-valuemax="${SLIDER_HI}"></button>`;
+    const hours = plan.fineHours
+      ? `<div class="dayline"><div class="rail"></div><div class="span"></div>${knob(0, 'Starts')}${knob(1, 'Ends')}<div class="tag"></div></div>`
+        + `<div class="hours">${[8, 12, 16, 20, 23].map((h) => `<span aria-hidden="true" data-label="${String(h).padStart(2, '0')}" style="left:${at(h * 60)}%"></span>`).join('')}</div>`
+      : `<div class="chips">${HOUR_SETS.map(([a, z]) => `<button data-hours="${a} ${z}" class="${plan.start === a && plan.end === z ? 'on' : ''}" aria-pressed="${plan.start === a && plan.end === z}">${spanText(a, z)}</button>`).join('')}<button data-act="other-hours">Other</button></div>`;
+    return days + hours;
+  }
+  function placeSlider() {
+    const line = pricePanel.querySelector('.dayline');
+    if (!line || !plan) return;
+    const at = (m) => (m - SLIDER_LO) / (SLIDER_HI - SLIDER_LO);
+    const knobs = line.querySelectorAll('.knob'), tag = line.querySelector('.tag'), width = line.clientWidth;
+    line.querySelector('.span').style.cssText = `left:${at(plan.start) * 100}%;width:${(at(plan.end) - at(plan.start)) * 100}%`;
+    [plan.start, plan.end].forEach((m, k) => {
+      knobs[k].style.left = `${at(m) * 100}%`;
+      knobs[k].setAttribute('aria-valuenow', m);
+      knobs[k].setAttribute('aria-valuetext', fmt(m));
+    });
+    tag.textContent = `${fmt(plan.start)} – ${fmt(plan.end)}`;
+    const half = tag.offsetWidth / 2;
+    tag.style.left = `${clamp(((at(plan.start) + at(plan.end)) / 2) * width, half - 12, width - half + 12)}px`;
+  }
+  // Which knob a press or a key moves, and where to. The two stay half an hour apart.
+  function moveKnob(which, minutes) {
+    const m = Math.round(minutes / 30) * 30;
+    if (which === 0) plan.start = clamp(m, SLIDER_LO, plan.end - 30); else plan.end = clamp(m, plan.start + 30, SLIDER_HI);
+    placeSlider();
   }
 
-  // The card packs a drink into two lines, or one where no price is known.
-  // A price says when it was last reported, and a vouch counts as a report.
+  // The card: the happy hour first, then a price for every drink, with a second
+  // column while the venue has a happy hour. A price is changed by tapping it,
+  // and one button vouches for everything on the card.
+  const stripHtml = (b, mark) => {
+    const sky = skyRow(dateOf(doy));
+    let html = '';
+    for (let j = 0; j < N; j++) {
+      if (!isOpen(b, j)) { html += '<i></i>'; continue; }
+      const past = j < slot ? ' past' : '';
+      if (!isSunny(b, j)) { html += `<i class="shade${past}"></i>`; continue; }
+      const first = j === 0 || !isSunny(b, j - 1) ? ' first' : '';
+      const last = j === N - 1 || !isSunny(b, j + 1) ? ' last' : '';
+      html += `<i class="sun${first}${last}${past}" style="--f:${sky[j] ?? 1}"></i>`;
+    }
+    // A frame around the happy hour's hours, as far as they are on the strip.
+    const today = happyToday(b);
+    if (today) {
+      const a = clamp((today[0] - SLOTS[0]) / 30, 0, N), z = clamp((today[1] - SLOTS[0]) / 30, 0, N);
+      if (z > a) html += `<span class="frame" style="left:${(a / N) * 100}%;width:${((z - a) / N) * 100}%"></span>`;
+    }
+    // The picked venue's strip says when the sun it still has ends. Unknown
+    // hours count as open all day, so a time would claim the bar is open then.
+    const from = mark && !b.u ? (isSunny(b, slot) ? slot : nextSun(b, slot)) : -1;
+    if (from >= 0) {
+      const end = from + sunnyRun(b, from), time = fmt(SLOTS[end - 1] + 30);
+      // Near the strip's end there is no room after the sun, so the time sits on its last stretch.
+      html += end > N - 4 ? `<span class="ends tight" style="right:${((N - end) / N) * 100}%">${time}</span>` : `<span class="ends" style="left:${(end / N) * 100}%">${time}</span>`;
+    }
+    return `<div class="strip">${html}</div>`;
+  };
+  const shownKeys = (has) => ITEMS.flatMap((it) => (has ? [it.key, it.key + HAPPY] : [it.key]));
   function renderPrices() {
-    const known = PRICES[priceBar.id] || {};
-    priceHead.textContent = priceBar.n;
-    priceList.innerHTML = ITEMS.map((it) => {
-      const entry = known[it.key], busy = saving ? ' disabled' : '';
-      const mine = entry && backed[`${priceBar.id}|${it.key}`] === entry[0];
-      const meta = saving === it.key ? 'Saving…'
-        : !entry ? 'No price yet'
-        : `Reported ${ago(priceAge(entry[2]))}`;
-      const own = ownUnconfirmed(priceBar.id, it.key);
-      const note = own === null ? '' : `<div class="price-note">Your ${euros(own)}\u00a0€ shows once another visitor reports the same price.</div>`;
-      const now = entry ? `<div class="price-now">${euros(entry[0])} €</div>` : wide ? '' : '<div class="price-now none">–</div>';
-      const acts = entry
-        ? `<button data-act="vouch"${mine || saving ? ' disabled' : ''}>${mine ? 'Saved' : 'Still right'}</button><button data-act="edit"${busy}>Change</button>`
-        : `<button class="main" data-act="edit"${busy}>${wide ? 'Add' : 'Add price'}</button>`;
-      const second = editing === it.key
-        ? `<form class="price-form"><input inputmode="decimal" autocomplete="off" enterkeyhint="done" placeholder="0,00" aria-label="${it.name}, price in euros" value="${esc(draft).replace(/"/g, '&quot;')}"><span>€</span><button class="main" type="submit">Save</button><button type="button" data-act="cancel">Cancel</button></form>`
-        : wide && !entry ? (saving === it.key ? `<div class="price-meta">${meta}</div>` : `<div class="price-acts">${acts}</div>`)
-        : `<div class="price-under"><div class="price-meta">${meta}</div><div class="price-acts">${acts}</div></div>`;
-      const error = priceError && priceError.item === it.key ? `<div class="price-error">${esc(priceError.text)}</div>` : '';
-      return `<div class="price-row" data-item="${it.key}"><div class="price-what"><span>${wide ? it.short : it.name}</span><em>${it.hint}</em></div>${now}${second}${note}${error}</div>`;
-    }).join('');
+    const b = priceBar, id = b.id, hours = seenHappy(id), has = !!hours && hours[0] > 0, two = has || !!plan;
+    priceHead.textContent = b.n;
+    let hint = 'Does this place have one?', body = '';
+    if (plan) {
+      hint = 'Pick the days and the hours';
+      body = planHtml();
+    } else if (has) {
+      const today = happyToday(b), now = SLOTS[slot];
+      hint = !today ? `Not on ${LONG_DAYS[weekday]}` : now < today[0] ? `Starts at ${fmt(today[0])}` : now < today[1] ? `On until ${fmt(today[1])}` : 'Over for the day';
+      body = `<div class="sumrow"><div class="sum">${daysText(hours[0])} ${spanText(hours[1], hours[2])}</div><button class="small" data-act="change">Change</button></div>${today ? `<div class="hh-day">${stripHtml(b, false)}</div>` : ''}`;
+    } else if (hours) {
+      hint = 'None';
+    }
+    const no = !two && !!hours;
+    const happy = `<div class="hh"><div class="price-what"><span>Happy hour</span><em>${hint}</em></div>`
+      + `<div class="seg" role="group" aria-label="Does it have a happy hour?"><button data-act="yes" class="${two ? 'on' : ''}" aria-pressed="${two}">Yes</button><button data-act="no" class="${no ? 'on' : ''}" aria-pressed="${no}">No</button></div>${body}</div>`;
+    const priceCell = (key) => {
+      if (cell === key) return `<form class="cell-form"><input inputmode="decimal" autocomplete="off" enterkeyhint="done" placeholder="0,00" aria-label="${priceName(key)}, price in euros" value="${esc(typed[key] || '').replace(/"/g, '&quot;')}"></form>`;
+      const entry = seenPrice(id, key), text = typed[key] ?? (entry ? euros(entry[0]) : '');
+      if (!text) return `<button class="cell add" data-cell="${key}" aria-label="Add a price for ${priceName(key).toLowerCase()}">+</button>`;
+      const look = typed[key] !== undefined ? ' typed' : priceAge(entry[2]) > OLD_PRICE_DAYS ? ' old' : '';
+      return `<button class="cell${look}" data-cell="${key}" aria-label="${priceName(key)}, ${esc(text)} euros. Change">${esc(text)}</button>`;
+    };
+    const table = `<div class="grid${two ? '' : ' one'}">${two ? '<div></div><div class="th">Normal</div><div class="th">Happy hour</div>' : ''}`
+      + ITEMS.map((it) => `<div class="name">${it.name}</div>${priceCell(it.key)}${two ? priceCell(it.key + HAPPY) : ''}`).join('') + '</div>';
+    const seen = shownKeys(has).map((key) => [key, seenPrice(id, key)]).filter(([, entry]) => entry);
+    const under = priceError ? `<div class="price-error">${esc(priceError)}</div>`
+      : cell ? `<div class="hint">${priceName(cell)}: ${drinkOf(cell).hint.replace(/^./, (c) => c.toLowerCase())}</div>`
+      : `<div class="hint">${seen.length ? 'Tap a price to change it.' : 'Tap + to add a price.'}</div>`;
+    priceList.innerHTML = happy + table + under;
+
+    let foot = '';
+    if (changing()) {
+      foot = `<div class="check"><button data-act="cancel"${saving ? ' disabled' : ''}>Cancel</button><button class="main" data-act="save"${saving || (plan && !planReady()) ? ' disabled' : ''}>${saving ? 'Saving…' : plan ? 'Save happy hour' : 'Save'}</button></div>`;
+    } else {
+      // Everything on the card is checked with one button, which rests once this browser has backed it all.
+      const times = seen.map(([, entry]) => entry[2]).concat(hours ? [hours[4]] : []);
+      const mine = seen.every(([key, entry]) => entry !== (PRICES[id] || {})[key] || backed[`${id}|${key}`] === entry[0])
+        && (!hours || hours !== HAPPY_HOURS[id] || backed[`${id}|hh`] === hoursKey(hours));
+      if (times.length) foot = `<div class="check"><span>Last checked ${ago(priceAge(Math.max(...times)))}</span><button class="main" data-act="still"${mine || saving ? ' disabled' : ''}>${saving ? 'Saving…' : mine ? 'Saved' : 'Still right'}</button></div>`;
+      foot += saidClosed.includes(id) ? `<div class="gone"><span>You said ${esc(b.n)} has closed for good</span><button class="small" data-act="reopen">Undo</button></div>`
+        : asking ? `<div class="gone ask"><span>Has ${esc(b.n)} closed for good?</span><div><button class="main" data-act="closed">Yes, it is gone</button><button data-act="keep">Cancel</button></div></div>`
+        : `<div class="gone"><span>Has ${esc(b.n)} closed for good?</span><button class="small" data-act="ask">Report</button></div>`;
+    }
+    priceFoot.innerHTML = foot;
+    placeSlider();
   }
   // quiet: the card followed the selection, nobody asked for it.
   function openPrices(b, quiet) {
     priceBar = b;
-    editing = saving = priceError = null;
+    cancelChanges(false);
     pricePanel.hidden = false;
     markCard();
     priceList.scrollTop = 0;
@@ -2086,9 +2273,9 @@
     if (!quiet) log('prices', { venue: b.id, name: b.n });
   }
   function closePrices() {
-    clearTimeout(savingTimer);
+    cancelChanges(false);
     pricePanel.hidden = true;
-    priceBar = editing = saving = null;
+    priceBar = null;
     markCard();
   }
   // The time bar makes room for the card (#app.has-card in terracer.css).
@@ -2099,80 +2286,192 @@
     cardShut = wide;
     closePrices();
   }
-  function sendPrice(item, cents, vouch) {
-    saving = item;
+  function cancelChanges(show = true) {
+    clearTimeout(savingTimer);
+    cell = plan = saving = priceError = null;
+    typed = {};
+    asking = false;
+    if (show) { renderPrices(); syncCard(); }
+  }
+  const focusCell = () => { const input = priceList.querySelector('input'); if (input) { input.focus(); input.select(); } };
+  // Leaving a price as it was, or empty, changes nothing.
+  function closeCell() {
+    if (cell === null) return;
+    const text = (typed[cell] || '').trim(), entry = seenPrice(priceBar.id, cell);
+    if (!text || (entry && text === euros(entry[0]))) delete typed[cell];
+    cell = null;
+  }
+  function openCell(key) {
+    closeCell();
+    const entry = seenPrice(priceBar.id, key);
+    cell = key;
+    typed[key] ??= entry ? euros(entry[0]) : '';
+    priceError = null;
+    asking = false;
+    renderPrices();
+    focusCell();
+  }
+  function send(message) {
+    saving = message;
     priceError = null;
     clearTimeout(savingTimer);
     savingTimer = setTimeout(() => {
-      if (saving !== item || !priceBar) return;
+      if (saving !== message) return;
       saving = null;
-      priceError = { item, text: 'No answer from the server, try again' };
-      renderPrices();
-      syncCard();
+      priceError = 'No answer from the server, try again';
+      if (priceBar) renderPrices();
     }, REPLY_WAIT_MS);
-    toServer('terracer_price', { venue: priceBar.id, item, cents, vouch });
+    toServer('terracer_report', message);
     renderPrices();
   }
-  function editPrice(item) {
-    const entry = item && (PRICES[priceBar.id] || {})[item];
-    editing = item;
-    draft = entry ? euros(entry[0]) : '';
-    priceError = null;
+  // Sends every price typed, and the happy hour being set, in one go.
+  function saveChanges() {
+    closeCell();
+    const id = priceBar.id, prices = {};
+    for (const [key, text] of Object.entries(typed)) {
+      const value = parseFloat(text.replace(',', '.').replace(/[^\d.]/g, ''));
+      if (!Number.isFinite(value) || value <= 0) {
+        cell = key;
+        priceError = 'Enter a price like 7,50';
+        renderPrices();
+        focusCell();
+        return;
+      }
+      // What already shows here needs no sending: that includes a change this browser made before.
+      const cents = Math.round(value * 100), entry = seenPrice(id, key);
+      if (!entry || entry[0] !== cents) prices[key] = cents;
+    }
+    const now = seenHappy(id);
+    const happy = plan && planReady() && !(now && hoursKey(now) === hoursKey([plan.days, plan.start, plan.end])) ? [plan.days, plan.start, plan.end] : null;
+    if (!happy && !Object.keys(prices).length) { cancelChanges(); return; }
+    send(happy ? { venue: id, prices, happy } : { venue: id, prices });
+  }
+  // Saying the venue has no happy hour is a report of its own, sent at once.
+  function sayNoHappyHour() {
+    const now = seenHappy(priceBar.id);
+    cancelChanges(false);
+    if (now && now[0] === 0) { renderPrices(); return; }
+    send({ venue: priceBar.id, prices: {}, happy: [0, 0, 0] });
+  }
+  // Vouches for what everyone sees on the card. This browser's own waiting changes are not part of that.
+  function vouchForAll() {
+    const id = priceBar.id, hours = HAPPY_HOURS[id], shown = seenHappy(id), prices = {};
+    for (const key of shownKeys(!!shown && shown[0] > 0)) {
+      const entry = (PRICES[id] || {})[key];
+      if (entry && seenPrice(id, key) === entry) prices[key] = entry[0];
+    }
+    send(hours && shown === hours ? { venue: id, prices, happy: hours.slice(0, 3), vouch: true } : { venue: id, prices, vouch: true });
+  }
+  function sayClosed(closed) {
+    const id = priceBar.id;
+    saidClosed = saidClosed.filter((venue) => venue !== id);
+    if (closed) saidClosed.push(id);
+    asking = false;
+    keep();
+    toServer('terracer_closed', { venue: id, closed });
     renderPrices();
-    const input = priceList.querySelector('input');
-    if (input) { input.focus(); input.select(); } else syncCard();
   }
 
   pricePanel.querySelector('.board-close').addEventListener('click', shutPrices);
-  priceList.addEventListener('click', (e) => {
-    const button = e.target.closest('button[data-act]');
-    if (!button) return;
-    const item = button.closest('.price-row').dataset.item, entry = (PRICES[priceBar.id] || {})[item];
-    if (button.dataset.act === 'vouch') { if (entry) sendPrice(item, entry[0], true); } else editPrice(button.dataset.act === 'edit' ? item : null);
-  });
-  priceList.addEventListener('input', (e) => { draft = e.target.value; });
-  priceList.addEventListener('submit', (e) => {
-    e.preventDefault();
-    const item = e.target.closest('.price-row').dataset.item;
-    const value = parseFloat(draft.replace(',', '.').replace(/[^\d.]/g, ''));
-    if (!Number.isFinite(value) || value <= 0) {
-      priceError = { item, text: 'Enter a price like 7,50' };
-      renderPrices();
-      priceList.querySelector('input').focus();
-      return;
+  pricePanel.addEventListener('click', (e) => {
+    const button = e.target.closest('button');
+    if (!button || button.disabled || !priceBar || !pricePanel.contains(button)) return;
+    const d = button.dataset;
+    if (d.cell) { openCell(d.cell); return; }
+    if (d.days) plan.days = +d.days;
+    else if (d.day) plan.days ^= 1 << +d.day;
+    else if (d.hours) [plan.start, plan.end] = d.hours.split(' ').map(Number);
+    else if (d.act === 'other-days') plan.fineDays = true;
+    else if (d.act === 'other-hours') { plan.fineHours = true; if (plan.start === null) [plan.start, plan.end] = HOUR_SETS[1]; }
+    else if (d.act === 'yes' || d.act === 'change') {
+      const hours = seenHappy(priceBar.id);
+      if (plan || (d.act === 'yes' && hours && hours[0] > 0)) return;
+      closeCell();
+      startPlan();
+      asking = false;
     }
-    editing = null;
-    const cents = Math.round(value * 100);
-    // The same change again from this browser would not be a second visitor.
-    if (ownUnconfirmed(priceBar.id, item) === cents) { renderPrices(); syncCard(); return; }
-    sendPrice(item, cents, false);
+    else if (d.act === 'no') { sayNoHappyHour(); return; }
+    else if (d.act === 'save') { saveChanges(); return; }
+    else if (d.act === 'cancel') { cancelChanges(); return; }
+    else if (d.act === 'still') { vouchForAll(); return; }
+    else if (d.act === 'ask') asking = true;
+    else if (d.act === 'keep') asking = false;
+    else if (d.act === 'closed' || d.act === 'reopen') { sayClosed(d.act === 'closed'); return; }
+    else return;
+    priceError = null;
+    renderPrices();
+  });
+  priceList.addEventListener('input', (e) => { if (cell !== null) typed[cell] = e.target.value; });
+  priceList.addEventListener('submit', (e) => { e.preventDefault(); saveChanges(); });
+
+  // The slider for other hours: press or drag along it, or use the arrow keys on a knob.
+  let knobGesture = null;
+  const minutesAt = (line, e) => { const r = line.getBoundingClientRect(); return SLIDER_LO + clamp((e.clientX - r.left) / r.width, 0, 1) * (SLIDER_HI - SLIDER_LO); };
+  priceList.addEventListener('pointerdown', (e) => {
+    const line = e.target.closest('.dayline');
+    if (!line || !e.isPrimary || !plan) return;
+    const m = minutesAt(line, e);
+    knobGesture = { id: e.pointerId, line, which: m <= plan.start ? 0 : m >= plan.end ? 1 : m - plan.start < plan.end - m ? 0 : 1 };
+    line.setPointerCapture(e.pointerId);
+    moveKnob(knobGesture.which, m);
+  });
+  priceList.addEventListener('pointermove', (e) => { if (knobGesture && e.pointerId === knobGesture.id) moveKnob(knobGesture.which, minutesAt(knobGesture.line, e)); });
+  const endKnobGesture = (e) => { if (knobGesture && e.pointerId === knobGesture.id) knobGesture = null; };
+  priceList.addEventListener('pointerup', endKnobGesture);
+  priceList.addEventListener('pointercancel', endKnobGesture);
+  priceList.addEventListener('keydown', (e) => {
+    const knob = e.target.closest('.knob');
+    if (!knob || !plan || (e.key !== 'ArrowLeft' && e.key !== 'ArrowRight')) return;
+    e.preventDefault();
+    const which = +knob.dataset.knob;
+    moveKnob(which, (which ? plan.end : plan.start) + (e.key === 'ArrowLeft' ? -30 : 30));
   });
 
+  const pricesChanged = () => { pricesVersion++; renderList(); requestFrame(); };
   fromServer('terracer-prices', (all) => {
-    PRICES = all;
-    pricesVersion++;
-    renderList();
-    requestFrame();
-    if (priceBar) renderPrices();
+    PRICES = all.prices || {};
+    HAPPY_HOURS = all.happy || {};
+    pricesChanged();
+    if (priceBar && !changing() && !saving) renderPrices();
   });
-  // The answer to a price this page sent: the entry as it now stands, or why it
-  // was not saved. `waiting` is a changed price that needs a second visitor.
-  fromServer('terracer-price', ({ venue, item, entry, error, waiting: waits }) => {
-    if (entry) { (PRICES[venue] = PRICES[venue] || {})[item] = entry; pricesVersion++; requestFrame(); }
-    const waiting = priceBar && priceBar.id === venue && saving === item;
-    if (waiting) { clearTimeout(savingTimer); saving = null; }
-    if (error) {
-      if (waiting) priceError = { item, text: error };
-    } else if (entry) {
-      if (waits === undefined) { backed[`${venue}|${item}`] = entry[0]; delete unconfirmed[`${venue}|${item}`]; }
-      else unconfirmed[`${venue}|${item}`] = [waits, entry[0]];
-      try {
-        localStorage.setItem(BACKED_KEY, JSON.stringify(backed));
-        localStorage.setItem(UNCONFIRMED_KEY, JSON.stringify(unconfirmed));
-      } catch { /* storage off */ }
+  // The answer to what a card sent: what shows after it, which changes wait for
+  // a second visitor (`waiting`, `happy_waiting`), and what was not saved and why (`errors`).
+  fromServer('terracer-report', ({ venue, prices = {}, waiting = {}, errors = {}, happy, happy_waiting: happyWaits }) => {
+    const sent = saving && saving.venue === venue ? saving : null, now = Math.floor(Date.now() / 1000);
+    const known = PRICES[venue] = PRICES[venue] || {};
+    for (const [key, entry] of Object.entries(prices)) {
+      if (entry) known[key] = entry;
+      const at = `${venue}|${key}`, asked = sent && sent.prices[key];
+      if (!entry || !asked || errors[key] || errors.all) continue;
+      if (key in waiting) unconfirmed[at] = [asked, entry[0], now];
+      else if (entry[0] === asked) { backed[at] = asked; delete unconfirmed[at]; }
     }
-    renderList();
-    if (priceBar) renderPrices();
+    if (happy) {
+      HAPPY_HOURS[venue] = happy;
+      const at = `${venue}|hh`, asked = sent && sent.happy && hoursKey(sent.happy);
+      if (asked && !errors.happy && !errors.all) {
+        if (happyWaits) unconfirmed[at] = [asked, hoursKey(happy), now];
+        else if (hoursKey(happy) === asked) { backed[at] = asked; delete unconfirmed[at]; }
+      }
+    }
+    keep();
+    if (sent) {
+      clearTimeout(savingTimer);
+      saving = null;
+      const failed = Object.keys(errors);
+      if (failed.length) {
+        // What was saved is done with. What was not stays as typed, the first of it open.
+        priceError = errors[failed[0]];
+        for (const key of Object.keys(typed)) if (!(key in errors) && !errors.all) delete typed[key];
+        if (!errors.happy && !errors.all) plan = null;
+        cell = failed.find((key) => key in typed) ?? null;
+      } else {
+        cell = plan = null;
+        typed = {};
+      }
+    }
+    pricesChanged();
+    if (priceBar) { renderPrices(); focusCell(); }
   });
 
   // --- The drink whose price shows ---------------------------------------------
@@ -2384,7 +2683,7 @@
   WIDE.addEventListener('change', () => { openDrinks(false); layout(); viewSettled(); if (priceBar) { if (wide) renderPrices(); else closePrices(); } markCard(); renderList(); });
   // The time bar changes width when the price card comes and goes.
   new ResizeObserver(() => { if (wide) { renderTrack(); placeHandle(); } }).observe(timebar);
-  if (document.fonts && document.fonts.ready) document.fonts.ready.then(() => { marksKey = ''; drawMap(); });
+  if (document.fonts && document.fonts.ready) document.fonts.ready.then(() => { marksKey = pickedKey = ''; renderList(); drawMap(); });
   requestAnimationFrame(() => setTimeout(() => loadMap().then(loadTrees), 0));
 
   fromServer('terracer-sunshine', (days) => {
