@@ -6,7 +6,8 @@ on a square the seating is. This file records what local knowledge adds:
 
 - `exclude`: OSM venues to leave out of the list (`osm_id` such as `node/123`).
 - `include`: OSM venues to list although nothing in OSM or the city's permits
-  says they have a terrace, or although they lie outside the covered area.
+  says they have a terrace, although they lie outside the covered area, or
+  although OSM calls them something the list otherwise skips (a nightclub).
 - `hours`: a venue's opening hours (`osm_id`, and `hours` in OpenStreetMap's
   `opening_hours` syntax), for venues OSM gives none for or gets wrong. They
   replace the OSM tag. `source` and `checked` say where and when they were read.

@@ -349,13 +349,13 @@
     {
       "type": "Feature",
       "properties": {
-        "id": "kuikka",
-        "name": "Kuikka",
-        "address": "Helsinginkatu 32, 00510 Helsinki, Finland",
+        "id": "the_harp",
+        "name": "The Harp",
+        "address": "Helsinginkatu 32, 00510 Helsinki",
         "maps_url": "https://www.google.com/maps/search/?api=1&query=60.1862898,24.9465943",
         "amenity": "pub",
-        "hours_text": "Mon & Sun 16–24, Tue–Fri 16–02, Sat 14–02",
-        "hours_json": "{\"Mon\":[960,1440],\"Tue\":[960,120],\"Wed\":[960,120],\"Thu\":[960,120],\"Fri\":[960,120],\"Sat\":[840,120],\"Sun\":[960,1440]}",
+        "hours_text": "Unknown: Google Maps has Mon closed, Tue–Wed 14–24, Fri–Sat 14–02, Sun 15–23, and no regular Thursday yet (checked 2026-12-19). Replaced Kuikka in September 2026",
+        "hours_json": null,
         "source": "curated",
         "osm_id": null,
         "basis": null,
@@ -768,8 +768,8 @@
         "address": "Kaarlenkatu 10,  Helsinki, Finland",
         "maps_url": "https://www.google.com/maps/search/?api=1&query=60.1861223,24.9512452",
         "amenity": "pub",
-        "hours_text": "Daily 16–04:30",
-        "hours_json": "{\"Mon\":[960,270],\"Tue\":[960,270],\"Wed\":[960,270],\"Thu\":[960,270],\"Fri\":[960,270],\"Sat\":[960,270],\"Sun\":[960,270]}",
+        "hours_text": "Temporarily closed (December 2026)",
+        "hours_json": "{\"Mon\": null, \"Tue\": null, \"Wed\": null, \"Thu\": null, \"Fri\": null, \"Sat\": null, \"Sun\": null}",
         "source": "curated",
         "osm_id": null,
         "basis": null,
@@ -791,8 +791,8 @@
         "address": "Helsinginkatu 2a,  Helsinki, Finland",
         "maps_url": "https://www.google.com/maps/search/?api=1&query=60.187448,24.9613184",
         "amenity": "bar",
-        "hours_text": "Tue–Thu 16–24, Fri–Sat 16–02, Mon & Sun closed (note: closed for summer season)",
-        "hours_json": "{\"Mon\":null,\"Tue\":null,\"Wed\":null,\"Thu\":null,\"Fri\":null,\"Sat\":null,\"Sun\":null}",
+        "hours_text": "Temporarily closed (December 2026)",
+        "hours_json": "{\"Mon\": null, \"Tue\": null, \"Wed\": null, \"Thu\": null, \"Fri\": null, \"Sat\": null, \"Sun\": null}",
         "source": "curated",
         "osm_id": null,
         "basis": null,
@@ -1016,6 +1016,98 @@
     {
       "type": "Feature",
       "properties": {
+        "id": "eagle_club_konepaja",
+        "name": "Eagle Club Konepaja",
+        "address": "Traverssikuja 3, 00510 Helsinki",
+        "maps_url": "https://www.google.com/maps/search/?api=1&query=60.19389,24.9446",
+        "amenity": "bar",
+        "hours_text": "Mon–Thu 16–22, Fri 14–02, Sat 12–02, Sun 14–21 (eagleclub.fi, 2026-12-18)",
+        "hours_json": "{\"Mon\":[960,1320],\"Tue\":[960,1320],\"Wed\":[960,1320],\"Thu\":[960,1320],\"Fri\":[840,120],\"Sat\":[720,120],\"Sun\":[840,1260]}",
+        "source": "curated",
+        "osm_id": null,
+        "basis": null,
+        "level": null
+      },
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          24.9446,
+          60.19389
+        ]
+      }
+    },
+    {
+      "type": "Feature",
+      "properties": {
+        "id": "pikku_eden",
+        "name": "Pikku Eden",
+        "address": "Aleksis Kiven katu 40, 00510 Helsinki",
+        "maps_url": "https://www.google.com/maps/search/?api=1&query=60.19024,24.94987",
+        "amenity": "bar",
+        "hours_text": "Tue–Thu 16–23, Fri 16–01:30, Sat 17–01:30, Sun & Mon closed (pikkueden.fi, 2026-12-18)",
+        "hours_json": "{\"Mon\":null,\"Tue\":[960,1380],\"Wed\":[960,1380],\"Thu\":[960,1380],\"Fri\":[960,90],\"Sat\":[1020,90],\"Sun\":null}",
+        "source": "curated",
+        "osm_id": null,
+        "basis": null,
+        "level": null
+      },
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          24.94987,
+          60.19024
+        ]
+      }
+    },
+    {
+      "type": "Feature",
+      "properties": {
+        "id": "meriterassi_carmel",
+        "name": "Meriterassi Carmel",
+        "address": "Jätkäsaarenlaituri 1, 00180 Helsinki",
+        "maps_url": "https://www.google.com/maps/search/?api=1&query=60.16158,24.923212",
+        "amenity": "bar",
+        "hours_text": "Summer only, open when the weather allows, at best until 01:30 (stadissa.fi); a bar on an old fishing boat moored at the Sillilaituri pier",
+        "hours_json": null,
+        "source": "curated",
+        "osm_id": null,
+        "basis": null,
+        "level": null
+      },
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          24.923212,
+          60.16158
+        ]
+      }
+    },
+    {
+      "type": "Feature",
+      "properties": {
+        "id": "bar_jan_mayen",
+        "name": "Bar Jan Mayen",
+        "address": "Halkolaituri, 00170 Helsinki",
+        "maps_url": "https://www.google.com/maps/search/?api=1&query=60.171754,24.961932",
+        "amenity": "bar",
+        "hours_text": "Unknown for summer: winter hours Wed–Thu 17–22, Fri 17–24, Sat 14–24 (janmayen.fi, 2026-12-19); in 2025 open Wed–Sun in June and daily at midsummer. A bar on a 1914 schooner with a terrace beside it",
+        "hours_json": null,
+        "source": "curated",
+        "osm_id": null,
+        "basis": null,
+        "level": null
+      },
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          24.961932,
+          60.171754
+        ]
+      }
+    },
+    {
+      "type": "Feature",
+      "properties": {
         "id": "14_peaks",
         "name": "14 Peaks",
         "address": "Siltasaarenkatu 13, 00530 Helsinki",
@@ -1177,6 +1269,29 @@
     {
       "type": "Feature",
       "properties": {
+        "id": "amsterdam",
+        "name": "Amsterdam",
+        "address": "Itämerenkuja 1 C, 00180 Helsinki",
+        "maps_url": "https://www.google.com/maps/search/?api=1&query=60.1625836,24.9143167",
+        "amenity": "pub",
+        "hours_text": "Mo,Tu 15:00-23:00; We,Th 14:00-24:00; Fr,Sa 13:00-02:00; Su 15:00-22:00",
+        "hours_json": "{\"Mon\":[900,1380],\"Tue\":[900,1380],\"Wed\":[840,1440],\"Thu\":[840,1440],\"Fri\":[780,120],\"Sat\":[780,120],\"Sun\":[900,1320]}",
+        "source": "osm",
+        "osm_id": "node/57720046",
+        "basis": "listed",
+        "level": null
+      },
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          24.9143167,
+          60.1625836
+        ]
+      }
+    },
+    {
+      "type": "Feature",
+      "properties": {
         "id": "anna_k",
         "name": "Anna.K",
         "address": "Annankatu 23, 00100 Helsinki",
@@ -1194,6 +1309,29 @@
         "coordinates": [
           24.9366771,
           60.1672061
+        ]
+      }
+    },
+    {
+      "type": "Feature",
+      "properties": {
+        "id": "apotek_viinibaari",
+        "name": "Apotek viinibaari",
+        "address": "Lapinlahdenkatu 1a, 00180 Helsinki",
+        "maps_url": "https://www.google.com/maps/search/?api=1&query=60.1663647,24.9324689",
+        "amenity": "bar",
+        "hours_text": "Tu-Th 16:00-23:00; Fr 16:00-01:00; Sa 15:00-01:00; Su,Mo off",
+        "hours_json": "{\"Mon\":null,\"Tue\":[960,1380],\"Wed\":[960,1380],\"Thu\":[960,1380],\"Fri\":[960,60],\"Sat\":[900,60],\"Sun\":null}",
+        "source": "osm",
+        "osm_id": "node/7872950470",
+        "basis": "listed",
+        "level": 0
+      },
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          24.9324689,
+          60.1663647
         ]
       }
     },
@@ -1286,6 +1424,29 @@
         "coordinates": [
           24.9329882,
           60.169973
+        ]
+      }
+    },
+    {
+      "type": "Feature",
+      "properties": {
+        "id": "b_b_badger_co",
+        "name": "B.B.Badger&Co.",
+        "address": "Korkeavuorenkatu 25, 00130 Helsinki",
+        "maps_url": "https://www.google.com/maps/search/?api=1&query=60.163438,24.9463782",
+        "amenity": "pub",
+        "hours_text": "Mo 15:00-24:00; Tu-Th 15:00-01:00; Fr,Sa 15:00-02:00; Su 15:00-24:00",
+        "hours_json": "{\"Mon\":[900,1440],\"Tue\":[900,60],\"Wed\":[900,60],\"Thu\":[900,60],\"Fri\":[900,120],\"Sat\":[900,120],\"Sun\":[900,1440]}",
+        "source": "osm",
+        "osm_id": "node/606981023",
+        "basis": "listed",
+        "level": null
+      },
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          24.9463782,
+          60.163438
         ]
       }
     },
@@ -1407,6 +1568,75 @@
     {
       "type": "Feature",
       "properties": {
+        "id": "bar_femton",
+        "name": "Bar Femton",
+        "address": "Mäkelänkatu 15, 00550 Helsinki",
+        "maps_url": "https://www.google.com/maps/search/?api=1&query=60.19261,24.9612206",
+        "amenity": "pub",
+        "hours_text": "Mo-Th 16:00-02:00; Fr,Sa 15:00-02:00; Su 16:00-02:00",
+        "hours_json": "{\"Mon\":[960,120],\"Tue\":[960,120],\"Wed\":[960,120],\"Thu\":[960,120],\"Fri\":[900,120],\"Sat\":[900,120],\"Sun\":[960,120]}",
+        "source": "osm",
+        "osm_id": "node/119228575",
+        "basis": "listed",
+        "level": null
+      },
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          24.9612206,
+          60.19261
+        ]
+      }
+    },
+    {
+      "type": "Feature",
+      "properties": {
+        "id": "bar_flagon",
+        "name": "Bar Flagon",
+        "address": "Vilhonvuorenkatu 5, 00500 Helsinki",
+        "maps_url": "https://www.google.com/maps/search/?api=1&query=60.1874401,24.9644246",
+        "amenity": "bar",
+        "hours_text": "Mo-Su 11:00-02:00",
+        "hours_json": "{\"Mon\":[660,120],\"Tue\":[660,120],\"Wed\":[660,120],\"Thu\":[660,120],\"Fri\":[660,120],\"Sat\":[660,120],\"Sun\":[660,120]}",
+        "source": "osm",
+        "osm_id": "node/8831560557",
+        "basis": "listed",
+        "level": null
+      },
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          24.9644246,
+          60.1874401
+        ]
+      }
+    },
+    {
+      "type": "Feature",
+      "properties": {
+        "id": "bar_llamas",
+        "name": "Bar Llamas",
+        "address": "Iso Roobertinkatu 14, 00120 Helsinki",
+        "maps_url": "https://www.google.com/maps/search/?api=1&query=60.1634565,24.9424003",
+        "amenity": "bar",
+        "hours_text": "Tu-Sa 16:00-02:00; Su,Mo off",
+        "hours_json": "{\"Mon\":null,\"Tue\":[960,120],\"Wed\":[960,120],\"Thu\":[960,120],\"Fri\":[960,120],\"Sat\":[960,120],\"Sun\":null}",
+        "source": "osm",
+        "osm_id": "node/7669134971",
+        "basis": "listed",
+        "level": 1
+      },
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          24.9424003,
+          60.1634565
+        ]
+      }
+    },
+    {
+      "type": "Feature",
+      "properties": {
         "id": "bar_mate",
         "name": "Bar Mate",
         "address": null,
@@ -1424,6 +1654,52 @@
         "coordinates": [
           24.9452806,
           60.1642604
+        ]
+      }
+    },
+    {
+      "type": "Feature",
+      "properties": {
+        "id": "bar_petiit",
+        "name": "Bar Petiit",
+        "address": "Suvannontie 17, 00510 Helsinki",
+        "maps_url": "https://www.google.com/maps/search/?api=1&query=60.193339,24.9585793",
+        "amenity": "bar",
+        "hours_text": "Mo-Th 17:00-24:00; Fr,Sa 17:00-01:00; Su 17:00-23:00",
+        "hours_json": "{\"Mon\":[1020,1440],\"Tue\":[1020,1440],\"Wed\":[1020,1440],\"Thu\":[1020,1440],\"Fri\":[1020,60],\"Sat\":[1020,60],\"Sun\":[1020,1380]}",
+        "source": "osm",
+        "osm_id": "node/9181091976",
+        "basis": "listed",
+        "level": null
+      },
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          24.9585793,
+          60.193339
+        ]
+      }
+    },
+    {
+      "type": "Feature",
+      "properties": {
+        "id": "barley_bait",
+        "name": "Barley & Bait",
+        "address": "Välimerenkatu 20, 00220 Helsinki",
+        "maps_url": "https://www.google.com/maps/search/?api=1&query=60.1582365,24.9137233",
+        "amenity": "pub",
+        "hours_text": "Su-Th 14:00-01:00, Fr,Sa 14:00-02:00",
+        "hours_json": "{\"Mon\":[840,60],\"Tue\":[840,60],\"Wed\":[840,60],\"Thu\":[840,60],\"Fri\":[840,120],\"Sat\":[840,120],\"Sun\":[840,60]}",
+        "source": "osm",
+        "osm_id": "node/7086261469",
+        "basis": "listed",
+        "level": null
+      },
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          24.9137233,
+          60.1582365
         ]
       }
     },
@@ -1470,6 +1746,29 @@
         "coordinates": [
           24.9261909,
           60.1606187
+        ]
+      }
+    },
+    {
+      "type": "Feature",
+      "properties": {
+        "id": "beaky_basterd_co",
+        "name": "Beaky Basterd & Co.",
+        "address": "Ankkurikatu 5, 00160 Helsinki",
+        "maps_url": "https://www.google.com/maps/search/?api=1&query=60.1668076,24.9641898",
+        "amenity": "bar",
+        "hours_text": "Su-We 17:00-24:00; Th 16:00-24:00; Fr,Sa 16:00-01:00",
+        "hours_json": "{\"Mon\":[1020,1440],\"Tue\":[1020,1440],\"Wed\":[1020,1440],\"Thu\":[960,1440],\"Fri\":[960,60],\"Sat\":[960,60],\"Sun\":[1020,1440]}",
+        "source": "osm",
+        "osm_id": "node/13647331901",
+        "basis": "listed",
+        "level": null
+      },
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          24.9641898,
+          60.1668076
         ]
       }
     },
@@ -2925,6 +3224,29 @@
     {
       "type": "Feature",
       "properties": {
+        "id": "fellows",
+        "name": "Fellows",
+        "address": "Mannerheimintie 64, 00260 Helsinki",
+        "maps_url": "https://www.google.com/maps/search/?api=1&query=60.1826215,24.9255271",
+        "amenity": "bar",
+        "hours_text": "Su,Mo 16:00-24:00; Tu-Th 16:00-02:00; Fr,Sa 16:00-03:00",
+        "hours_json": "{\"Mon\":[960,1440],\"Tue\":[960,120],\"Wed\":[960,120],\"Thu\":[960,120],\"Fri\":[960,180],\"Sat\":[960,180],\"Sun\":[960,1440]}",
+        "source": "osm",
+        "osm_id": "node/603811843",
+        "basis": "listed",
+        "level": null
+      },
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          24.9255271,
+          60.1826215
+        ]
+      }
+    },
+    {
+      "type": "Feature",
+      "properties": {
         "id": "finlandia_caviar",
         "name": "Finlandia Caviar",
         "address": null,
@@ -3063,6 +3385,29 @@
     {
       "type": "Feature",
       "properties": {
+        "id": "gate_h11",
+        "name": "Gate H11",
+        "address": "Helsinginkatu 11, 00500 Helsinki",
+        "maps_url": "https://www.google.com/maps/search/?api=1&query=60.1874368,24.956366",
+        "amenity": "pub",
+        "hours_text": "Su-Th 16:00-02:00, Fr,Sa 15:00-04:30",
+        "hours_json": "{\"Mon\":[960,120],\"Tue\":[960,120],\"Wed\":[960,120],\"Thu\":[960,120],\"Fri\":[900,270],\"Sat\":[900,270],\"Sun\":[960,120]}",
+        "source": "osm",
+        "osm_id": "node/648218680",
+        "basis": "listed",
+        "level": null
+      },
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          24.956366,
+          60.1874368
+        ]
+      }
+    },
+    {
+      "type": "Feature",
+      "properties": {
         "id": "georgian_kitchen",
         "name": "Georgian Kitchen",
         "address": "Albertinkatu 7, 00150 Helsinki",
@@ -3172,6 +3517,52 @@
         "coordinates": [
           24.9400303,
           60.1616392
+        ]
+      }
+    },
+    {
+      "type": "Feature",
+      "properties": {
+        "id": "groovetown_jack",
+        "name": "Groovetown Jack",
+        "address": "Iso Roobertinkatu 4, 00120 Helsinki",
+        "maps_url": "https://www.google.com/maps/search/?api=1&query=60.1638599,24.9435239",
+        "amenity": "bar",
+        "hours_text": "Mo,Tu 12:00-24:00; We,Th 12:00-01:00; Fr,Sa 12:00-03:00; Su 12:00-24:00",
+        "hours_json": "{\"Mon\":[720,1440],\"Tue\":[720,1440],\"Wed\":[720,60],\"Thu\":[720,60],\"Fri\":[720,180],\"Sat\":[720,180],\"Sun\":[720,1440]}",
+        "source": "osm",
+        "osm_id": "node/9568805617",
+        "basis": "listed",
+        "level": 0
+      },
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          24.9435239,
+          60.1638599
+        ]
+      }
+    },
+    {
+      "type": "Feature",
+      "properties": {
+        "id": "grotesk_restaurant_bar",
+        "name": "Grotesk Restaurant & Bar",
+        "address": "Ludviginkatu 10, 00130 Helsinki",
+        "maps_url": "https://www.google.com/maps/search/?api=1&query=60.1656635,24.9443157",
+        "amenity": "restaurant",
+        "hours_text": "We-Th 19:00-01:00; Fr-Sa 18:00-02:00",
+        "hours_json": "{\"Mon\":null,\"Tue\":null,\"Wed\":[1140,60],\"Thu\":[1140,60],\"Fri\":[1080,120],\"Sat\":[1080,120],\"Sun\":null}",
+        "source": "osm",
+        "osm_id": "node/600428205",
+        "basis": "listed",
+        "level": null
+      },
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          24.9443157,
+          60.1656635
         ]
       }
     },
@@ -3385,6 +3776,29 @@
     {
       "type": "Feature",
       "properties": {
+        "id": "hemingways_hietalahti",
+        "name": "Hemingway's Hietalahti",
+        "address": "Hietalahdenranta 11, 00180 Helsinki",
+        "maps_url": "https://www.google.com/maps/search/?api=1&query=60.1621931,24.9289209",
+        "amenity": "pub",
+        "hours_text": "Mo-Th 14:00-23:00; Fr,Sa 14:00-02:00; Su off",
+        "hours_json": "{\"Mon\":[840,1380],\"Tue\":[840,1380],\"Wed\":[840,1380],\"Thu\":[840,1380],\"Fri\":[840,120],\"Sat\":[840,120],\"Sun\":null}",
+        "source": "osm",
+        "osm_id": "node/1377250654",
+        "basis": "listed",
+        "level": null
+      },
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          24.9289209,
+          60.1621931
+        ]
+      }
+    },
+    {
+      "type": "Feature",
+      "properties": {
         "id": "henrys_music_bar",
         "name": "Henry's Music Bar",
         "address": "Narinkka 2, 00100 Helsinki",
@@ -3494,6 +3908,29 @@
         "coordinates": [
           24.9815284,
           60.1827607
+        ]
+      }
+    },
+    {
+      "type": "Feature",
+      "properties": {
+        "id": "holiday_bar",
+        "name": "Holiday Bar",
+        "address": "Kanavaranta 7, 00160 Helsinki",
+        "maps_url": "https://www.google.com/maps/search/?api=1&query=60.1687546,24.9591074",
+        "amenity": "bar",
+        "hours_text": "Tu-Th 17:00-22:00; Fr 17:00-04:00; Sa 14:00-04:00; Su,Mo off",
+        "hours_json": "{\"Mon\":null,\"Tue\":[1020,1320],\"Wed\":[1020,1320],\"Thu\":[1020,1320],\"Fri\":[1020,240],\"Sat\":[840,240],\"Sun\":null}",
+        "source": "osm",
+        "osm_id": "node/5520161122",
+        "basis": "listed",
+        "level": null
+      },
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          24.9591074,
+          60.1687546
         ]
       }
     },
@@ -3730,6 +4167,29 @@
     {
       "type": "Feature",
       "properties": {
+        "id": "jackie",
+        "name": "Jackie",
+        "address": "Iso Roobertinkatu 21, 00120 Helsinki",
+        "maps_url": "https://www.google.com/maps/search/?api=1&query=60.162999,24.9404197",
+        "amenity": "bar",
+        "hours_text": "We,Th 16:00-01:00; Fr,Sa 16:00-03:00; Su-Tu off",
+        "hours_json": "{\"Mon\":null,\"Tue\":null,\"Wed\":[960,60],\"Thu\":[960,60],\"Fri\":[960,180],\"Sat\":[960,180],\"Sun\":null}",
+        "source": "osm",
+        "osm_id": "node/4714454789",
+        "basis": "listed",
+        "level": null
+      },
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          24.9404197,
+          60.162999
+        ]
+      }
+    },
+    {
+      "type": "Feature",
+      "properties": {
         "id": "john_scotts",
         "name": "John Scott’s",
         "address": "Salomonkatu 1, 00100 Helsinki",
@@ -3839,6 +4299,29 @@
         "coordinates": [
           24.9335479,
           60.1746504
+        ]
+      }
+    },
+    {
+      "type": "Feature",
+      "properties": {
+        "id": "kaivopuiston_mattolaituri",
+        "name": "Kaivopuiston Mattolaituri",
+        "address": "Ehrenströmintie 3 A, 00140 Helsinki",
+        "maps_url": "https://www.google.com/maps/search/?api=1&query=60.153814,24.9559376",
+        "amenity": "bar",
+        "hours_text": "Mo-Th 11:00-21:00; Fr,Sa 11:00-02:00; Su 12:00-20:00",
+        "hours_json": "{\"Mon\":[660,1260],\"Tue\":[660,1260],\"Wed\":[660,1260],\"Thu\":[660,1260],\"Fri\":[660,120],\"Sat\":[660,120],\"Sun\":[720,1200]}",
+        "source": "osm",
+        "osm_id": "way/177693271",
+        "basis": "listed",
+        "level": null
+      },
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          24.9559376,
+          60.153814
         ]
       }
     },
@@ -4006,6 +4489,29 @@
     {
       "type": "Feature",
       "properties": {
+        "id": "konepaja_biergarten",
+        "name": "Konepaja Biergarten",
+        "address": "Bruno Granholmin kuja 1, 00510 Helsinki",
+        "maps_url": "https://www.google.com/maps/search/?api=1&query=60.1927115,24.9475445",
+        "amenity": "biergarten",
+        "hours_text": "Mo-Th 15:00-02:00; Fr-Su 14:00-02:00",
+        "hours_json": "{\"Mon\":[900,120],\"Tue\":[900,120],\"Wed\":[900,120],\"Thu\":[900,120],\"Fri\":[840,120],\"Sat\":[840,120],\"Sun\":[840,120]}",
+        "source": "osm",
+        "osm_id": "way/1314412443",
+        "basis": "outdoor_seating",
+        "level": null
+      },
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          24.9475445,
+          60.1927115
+        ]
+      }
+    },
+    {
+      "type": "Feature",
+      "properties": {
         "id": "konstan_molja",
         "name": "Konstan Möljä",
         "address": null,
@@ -4075,6 +4581,29 @@
     {
       "type": "Feature",
       "properties": {
+        "id": "kraken",
+        "name": "Kraken",
+        "address": "Hietaniemenkatu 2, 00100 Helsinki",
+        "maps_url": "https://www.google.com/maps/search/?api=1&query=60.1696539,24.9260801",
+        "amenity": "pub",
+        "hours_text": "Tu 17:00-02:00; We,Th 14:00-02:00; Fr,Sa 14:00-04:30; Su,Mo off",
+        "hours_json": "{\"Mon\":null,\"Tue\":[1020,120],\"Wed\":[840,120],\"Thu\":[840,120],\"Fri\":[840,270],\"Sat\":[840,270],\"Sun\":null}",
+        "source": "osm",
+        "osm_id": "node/302644176",
+        "basis": "listed",
+        "level": null
+      },
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          24.9260801,
+          60.1696539
+        ]
+      }
+    },
+    {
+      "type": "Feature",
+      "properties": {
         "id": "kulttuuritehdas_korjaamo",
         "name": "Kulttuuritehdas Korjaamo",
         "address": "Töölönkatu 51 A-B, 00250 Helsinki",
@@ -4092,6 +4621,29 @@
         "coordinates": [
           24.919796,
           60.1842069
+        ]
+      }
+    },
+    {
+      "type": "Feature",
+      "properties": {
+        "id": "kustaa_vaasa",
+        "name": "Kustaa Vaasa",
+        "address": "Vaasankatu 10, 00500 Helsinki",
+        "maps_url": "https://www.google.com/maps/search/?api=1&query=60.1882459,24.9571399",
+        "amenity": "pub",
+        "hours_text": "Tu-Th 16:00-24:00; Fr 16:00-02:00; Sa 15:30-02:00; Su,Mo off",
+        "hours_json": "{\"Mon\":null,\"Tue\":[960,1440],\"Wed\":[960,1440],\"Thu\":[960,1440],\"Fri\":[960,120],\"Sat\":[930,120],\"Sun\":null}",
+        "source": "osm",
+        "osm_id": "node/249344982",
+        "basis": "listed",
+        "level": null
+      },
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          24.9571399,
+          60.1882459
         ]
       }
     },
@@ -4351,6 +4903,29 @@
     {
       "type": "Feature",
       "properties": {
+        "id": "lepakkomies",
+        "name": "Lepakkomies",
+        "address": "Helsinginkatu 1, 00500 Helsinki",
+        "maps_url": "https://www.google.com/maps/search/?api=1&query=60.1877247,24.959656",
+        "amenity": "bar",
+        "hours_text": "Tu 14:00-02:00; We-Sa 14:00-04:30; Su,Mo off",
+        "hours_json": "{\"Mon\":null,\"Tue\":[840,120],\"Wed\":[840,270],\"Thu\":[840,270],\"Fri\":[840,270],\"Sat\":[840,270],\"Sun\":null}",
+        "source": "osm",
+        "osm_id": "node/249349084",
+        "basis": "listed",
+        "level": null
+      },
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          24.959656,
+          60.1877247
+        ]
+      }
+    },
+    {
+      "type": "Feature",
+      "properties": {
         "id": "levain",
         "name": "Levain",
         "address": null,
@@ -4512,6 +5087,29 @@
     {
       "type": "Feature",
       "properties": {
+        "id": "malt_wine",
+        "name": "Malt & Wine",
+        "address": "Mannerheimintie 58, 00260 Helsinki",
+        "maps_url": "https://www.google.com/maps/search/?api=1&query=60.181877,24.9267168",
+        "amenity": "pub",
+        "hours_text": "Tu-Th 15:00-24:00; Fr 15:00-02:00; Sa 14:00-02:00; Su,Mo off",
+        "hours_json": "{\"Mon\":null,\"Tue\":[900,1440],\"Wed\":[900,1440],\"Thu\":[900,1440],\"Fri\":[900,120],\"Sat\":[840,120],\"Sun\":null}",
+        "source": "osm",
+        "osm_id": "node/1387141291",
+        "basis": "listed",
+        "level": null
+      },
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          24.9267168,
+          60.181877
+        ]
+      }
+    },
+    {
+      "type": "Feature",
+      "properties": {
         "id": "maltainen_minuutti",
         "name": "Maltainen Minuutti",
         "address": "Elielinaukio 5, 00100 Helsinki",
@@ -4621,6 +5219,29 @@
         "coordinates": [
           24.9316791,
           60.1650117
+        ]
+      }
+    },
+    {
+      "type": "Feature",
+      "properties": {
+        "id": "minne",
+        "name": "Minne",
+        "address": "Eteläesplanadi 14, 00130 Helsinki",
+        "maps_url": "https://www.google.com/maps/search/?api=1&query=60.1670529,24.947311",
+        "amenity": "bar",
+        "hours_text": "Mo 11:00-14:00; Tu-Fr 11:00-23:00; Sa 14:00-23:00",
+        "hours_json": "{\"Mon\":[660,840],\"Tue\":[660,1380],\"Wed\":[660,1380],\"Thu\":[660,1380],\"Fri\":[660,1380],\"Sat\":[840,1380],\"Sun\":null}",
+        "source": "osm",
+        "osm_id": "node/12000587801",
+        "basis": "listed",
+        "level": null
+      },
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          24.947311,
+          60.1670529
         ]
       }
     },
@@ -4828,6 +5449,29 @@
         "coordinates": [
           24.9455076,
           60.1711047
+        ]
+      }
+    },
+    {
+      "type": "Feature",
+      "properties": {
+        "id": "one_pint_pub",
+        "name": "One Pint Pub",
+        "address": "Santakatu 2 B, 00180 Helsinki",
+        "maps_url": "https://www.google.com/maps/search/?api=1&query=60.1620717,24.9202845",
+        "amenity": "pub",
+        "hours_text": "Mo 15:00-24:00; Tu-Th 15:00-02:00; Fr,Sa 13:00-02:00; Su 13:00-24:00",
+        "hours_json": "{\"Mon\":[900,1440],\"Tue\":[900,120],\"Wed\":[900,120],\"Thu\":[900,120],\"Fri\":[780,120],\"Sat\":[780,120],\"Sun\":[780,1440]}",
+        "source": "osm",
+        "osm_id": "node/796868525",
+        "basis": "listed",
+        "level": null
+      },
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          24.9202845,
+          60.1620717
         ]
       }
     },
@@ -5225,6 +5869,52 @@
     {
       "type": "Feature",
       "properties": {
+        "id": "pub_ludvig",
+        "name": "Pub Ludvig",
+        "address": "Ludviginkatu 1, 00130 Helsinki",
+        "maps_url": "https://www.google.com/maps/search/?api=1&query=60.1658933,24.9457029",
+        "amenity": "pub",
+        "hours_text": "Tu-Th 16:00-02:00; Fr-Sa 16:00-04:00",
+        "hours_json": "{\"Mon\":null,\"Tue\":[960,120],\"Wed\":[960,120],\"Thu\":[960,120],\"Fri\":[960,240],\"Sat\":[960,240],\"Sun\":null}",
+        "source": "osm",
+        "osm_id": "node/7615674321",
+        "basis": "listed",
+        "level": null
+      },
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          24.9457029,
+          60.1658933
+        ]
+      }
+    },
+    {
+      "type": "Feature",
+      "properties": {
+        "id": "pub_perakammari",
+        "name": "Pub Peräkammari",
+        "address": "Eerikinkatu 2, 00100 Helsinki",
+        "maps_url": "https://www.google.com/maps/search/?api=1&query=60.1677885,24.9372757",
+        "amenity": "pub",
+        "hours_text": "Mo,Tu 14:00-02:00; We,Th 14:00-05:00; Fr,Sa 12:00-05:00; Su 14:00-02:00",
+        "hours_json": "{\"Mon\":[840,120],\"Tue\":[840,120],\"Wed\":[840,300],\"Thu\":[840,300],\"Fri\":[720,300],\"Sat\":[720,300],\"Sun\":[840,120]}",
+        "source": "osm",
+        "osm_id": "node/247156695",
+        "basis": "listed",
+        "level": null
+      },
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          24.9372757,
+          60.1677885
+        ]
+      }
+    },
+    {
+      "type": "Feature",
+      "properties": {
         "id": "public_corner",
         "name": "Public Corner",
         "address": "Mikonkatu 15, 00100 Helsinki",
@@ -5455,6 +6145,29 @@
     {
       "type": "Feature",
       "properties": {
+        "id": "ravintola_meripaviljonki",
+        "name": "Ravintola Meripaviljonki",
+        "address": "Säästöpankinranta 3, 00530 Helsinki",
+        "maps_url": "https://www.google.com/maps/search/?api=1&query=60.1793742,24.9468104",
+        "amenity": "restaurant",
+        "hours_text": "Mo-Fr 11:00-23:00; Sa 13:00-23:00; Su 12:00-18:00",
+        "hours_json": "{\"Mon\":[660,1380],\"Tue\":[660,1380],\"Wed\":[660,1380],\"Thu\":[660,1380],\"Fri\":[660,1380],\"Sat\":[780,1380],\"Sun\":[720,1080]}",
+        "source": "osm",
+        "osm_id": "way/332438355",
+        "basis": "listed",
+        "level": null
+      },
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          24.9468104,
+          60.1793742
+        ]
+      }
+    },
+    {
+      "type": "Feature",
+      "properties": {
         "id": "ravintola_merta",
         "name": "Ravintola Merta",
         "address": "Työpajankatu 8, 00580 Helsinki",
@@ -5587,6 +6300,52 @@
         "coordinates": [
           24.9480685,
           60.1876496
+        ]
+      }
+    },
+    {
+      "type": "Feature",
+      "properties": {
+        "id": "ravintola_teatteri",
+        "name": "Ravintola Teatteri",
+        "address": "Pohjoisesplanadi 2, 00130 Helsinki",
+        "maps_url": "https://www.google.com/maps/search/?api=1&query=60.1673881,24.9439828",
+        "amenity": "restaurant",
+        "hours_text": "Mo-Tu 11:00-19:00; We-Th 11:00-00:00; Fr 11:00-02:00; Sa 12:00-02:00",
+        "hours_json": "{\"Mon\":[660,1140],\"Tue\":[660,1140],\"Wed\":[660,1440],\"Thu\":[660,1440],\"Fri\":[660,120],\"Sat\":[720,120],\"Sun\":null}",
+        "source": "osm",
+        "osm_id": "node/603743672",
+        "basis": "listed",
+        "level": null
+      },
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          24.9439828,
+          60.1673881
+        ]
+      }
+    },
+    {
+      "type": "Feature",
+      "properties": {
+        "id": "ravintola_viisi_pennia",
+        "name": "Ravintola Viisi Penniä",
+        "address": "Mannerheimintie 55, 00250 Helsinki",
+        "maps_url": "https://www.google.com/maps/search/?api=1&query=60.1900912,24.91615",
+        "amenity": "pub",
+        "hours_text": "Mo,Tu 10:30-00:30; We,Th 10:30-01:30; Fr 10:30-02:00; Sa 12:00-02:00; Su 12:00-00:30",
+        "hours_json": "{\"Mon\":[630,30],\"Tue\":[630,30],\"Wed\":[630,90],\"Thu\":[630,90],\"Fri\":[630,120],\"Sat\":[720,120],\"Sun\":[720,30]}",
+        "source": "osm",
+        "osm_id": "node/610392060",
+        "basis": "listed",
+        "level": null
+      },
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          24.91615,
+          60.1900912
         ]
       }
     },
@@ -5915,6 +6674,52 @@
     {
       "type": "Feature",
       "properties": {
+        "id": "runar",
+        "name": "Runar",
+        "address": "Fabianinkatu 6, 00130 Helsinki",
+        "maps_url": "https://www.google.com/maps/search/?api=1&query=60.1662694,24.9494185",
+        "amenity": "bar",
+        "hours_text": "Mo 17:00-23:00; Tu-Th 17:00-24:00; Fr,Sa 16:00-02:00; Su off",
+        "hours_json": "{\"Mon\":[1020,1380],\"Tue\":[1020,1440],\"Wed\":[1020,1440],\"Thu\":[1020,1440],\"Fri\":[960,120],\"Sat\":[960,120],\"Sun\":null}",
+        "source": "osm",
+        "osm_id": "node/6583981585",
+        "basis": "listed",
+        "level": null
+      },
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          24.9494185,
+          60.1662694
+        ]
+      }
+    },
+    {
+      "type": "Feature",
+      "properties": {
+        "id": "salamanation",
+        "name": "SalamaNation",
+        "address": "Eerikinkatu 5, 00100 Helsinki",
+        "maps_url": "https://www.google.com/maps/search/?api=1&query=60.1674364,24.9356009",
+        "amenity": "bar",
+        "hours_text": null,
+        "hours_json": null,
+        "source": "osm",
+        "osm_id": "node/10155224266",
+        "basis": "listed",
+        "level": null
+      },
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          24.9356009,
+          60.1674364
+        ]
+      }
+    },
+    {
+      "type": "Feature",
+      "properties": {
         "id": "san_marino_pizzeria",
         "name": "San Marino Pizzeria",
         "address": null,
@@ -5955,6 +6760,52 @@
         "coordinates": [
           24.9292992,
           60.1620556
+        ]
+      }
+    },
+    {
+      "type": "Feature",
+      "properties": {
+        "id": "satama_bar_bistro",
+        "name": "Satama Bar & Bistro",
+        "address": "Työpajankatu 13, 00580 Helsinki",
+        "maps_url": "https://www.google.com/maps/search/?api=1&query=60.1878297,24.9765163",
+        "amenity": "restaurant",
+        "hours_text": "Mo-Th 10:30-22:00; Fr 10:30-24:00; Sa,Su off",
+        "hours_json": "{\"Mon\":[630,1320],\"Tue\":[630,1320],\"Wed\":[630,1320],\"Thu\":[630,1320],\"Fri\":[630,1440],\"Sat\":null,\"Sun\":null}",
+        "source": "osm",
+        "osm_id": "node/6048288789",
+        "basis": "listed",
+        "level": null
+      },
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          24.9765163,
+          60.1878297
+        ]
+      }
+    },
+    {
+      "type": "Feature",
+      "properties": {
+        "id": "sea_horse",
+        "name": "Sea Horse",
+        "address": null,
+        "maps_url": "https://www.google.com/maps/search/?api=1&query=60.1592529,24.9471463",
+        "amenity": "biergarten",
+        "hours_text": null,
+        "hours_json": null,
+        "source": "osm",
+        "osm_id": "node/1377157232",
+        "basis": "listed",
+        "level": null
+      },
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          24.9471463,
+          60.1592529
         ]
       }
     },
@@ -6070,6 +6921,29 @@
         "coordinates": [
           24.929707,
           60.1736064
+        ]
+      }
+    },
+    {
+      "type": "Feature",
+      "properties": {
+        "id": "siltanen",
+        "name": "Siltanen",
+        "address": null,
+        "maps_url": "https://www.google.com/maps/search/?api=1&query=60.1841252,24.9602884",
+        "amenity": "nightclub",
+        "hours_text": "Tu 11:00-15:00; We,Th 11:00-23:00; Fr 11:00-03:00; Sa 13:00-03:00; Su,Mo off",
+        "hours_json": "{\"Mon\":null,\"Tue\":[660,900],\"Wed\":[660,1380],\"Thu\":[660,1380],\"Fri\":[660,180],\"Sat\":[780,180],\"Sun\":null}",
+        "source": "osm",
+        "osm_id": "node/848591001",
+        "basis": "listed",
+        "level": null
+      },
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          24.9602884,
+          60.1841252
         ]
       }
     },
@@ -6421,6 +7295,29 @@
     {
       "type": "Feature",
       "properties": {
+        "id": "taphouse_train_factory",
+        "name": "Taphouse Train Factory",
+        "address": "Konepajanraitti 3, 00510 Helsinki",
+        "maps_url": "https://www.google.com/maps/search/?api=1&query=60.1932165,24.9451645",
+        "amenity": "bar",
+        "hours_text": null,
+        "hours_json": null,
+        "source": "osm",
+        "osm_id": "node/13812213492",
+        "basis": "listed",
+        "level": null
+      },
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          24.9451645,
+          60.1932165
+        ]
+      }
+    },
+    {
+      "type": "Feature",
+      "properties": {
         "id": "tapulikahvila_pietari",
         "name": "Tapulikahvila Pietari",
         "address": "Unioninkatu 29",
@@ -6622,6 +7519,29 @@
         "coordinates": [
           24.9416739,
           60.1606229
+        ]
+      }
+    },
+    {
+      "type": "Feature",
+      "properties": {
+        "id": "the_riff",
+        "name": "The Riff",
+        "address": "Iso Roobertinkatu 3, 00120 Helsinki",
+        "maps_url": "https://www.google.com/maps/search/?api=1&query=60.1640144,24.9433222",
+        "amenity": "pub",
+        "hours_text": "Fr-Sa 14:00-04:30; Su-Th 16:00-04:30",
+        "hours_json": "{\"Mon\":[960,270],\"Tue\":[960,270],\"Wed\":[960,270],\"Thu\":[960,270],\"Fri\":[840,270],\"Sat\":[840,270],\"Sun\":[960,270]}",
+        "source": "osm",
+        "osm_id": "node/1377940887",
+        "basis": "listed",
+        "level": null
+      },
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          24.9433222,
+          60.1640144
         ]
       }
     },
@@ -7082,6 +8002,52 @@
         "coordinates": [
           24.9606387,
           60.1690388
+        ]
+      }
+    },
+    {
+      "type": "Feature",
+      "properties": {
+        "id": "william_k",
+        "name": "William K",
+        "address": "Mannerheimintie 72, 00250 Helsinki",
+        "maps_url": "https://www.google.com/maps/search/?api=1&query=60.1834919,24.9238001",
+        "amenity": "pub",
+        "hours_text": "Tu-Th 16:00-23:00; Fr,Sa 15:00-01:00; Su,Mo off",
+        "hours_json": "{\"Mon\":null,\"Tue\":[960,1380],\"Wed\":[960,1380],\"Thu\":[960,1380],\"Fri\":[900,60],\"Sat\":[900,60],\"Sun\":null}",
+        "source": "osm",
+        "osm_id": "node/1516623674",
+        "basis": "listed",
+        "level": null
+      },
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          24.9238001,
+          60.1834919
+        ]
+      }
+    },
+    {
+      "type": "Feature",
+      "properties": {
+        "id": "wino",
+        "name": "Wino",
+        "address": "Fleminginkatu 11, 00530 Helsinki",
+        "maps_url": "https://www.google.com/maps/search/?api=1&query=60.1860112,24.9534889",
+        "amenity": "restaurant",
+        "hours_text": "Tu-Th 16:00-22:00; Fr,Sa 16:00-24:00; Su,Mo off",
+        "hours_json": "{\"Mon\":null,\"Tue\":[960,1320],\"Wed\":[960,1320],\"Thu\":[960,1320],\"Fri\":[960,1440],\"Sat\":[960,1440],\"Sun\":null}",
+        "source": "osm",
+        "osm_id": "node/5527479019",
+        "basis": "listed",
+        "level": null
+      },
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          24.9534889,
+          60.1860112
         ]
       }
     },

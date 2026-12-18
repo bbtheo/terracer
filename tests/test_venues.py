@@ -559,12 +559,15 @@ def test_hand_listed_venues_get_in_without_a_tag_or_the_area():
         {"type": "node", "id": 1, "lat": 60.17, "lon": 24.93, "tags": {"name": "Inside, untagged", "amenity": "bar"}},
         {"type": "way", "id": 2, "center": {"lat": 60.18, "lon": 24.995}, "tags": {"name": "Island terrace", "amenity": "restaurant"}},
         {"type": "node", "id": 3, "lat": 60.18, "lon": 24.996, "tags": {"name": "Neighbour", "amenity": "cafe", "outdoor_seating": "yes"}},
+        {"type": "node", "id": 4, "lat": 60.17, "lon": 24.931, "tags": {"name": "Club with a yard", "amenity": "nightclub"}},
+        {"type": "node", "id": 5, "lat": 60.17, "lon": 24.932, "tags": {"name": "Another club", "amenity": "nightclub", "outdoor_seating": "yes"}},
     ]
-    listed = frozenset({"way/2"})
+    listed = frozenset({"way/2", "node/4"})
     venues = elements_to_venues(elements, area, listed)
-    assert {v.osm_id for v in venues} == {"node/1", "way/2"}  # the neighbour is outside the area and not listed
+    # The neighbour is outside the area and not listed; a nightclub gets in only by hand.
+    assert {v.osm_id for v in venues} == {"node/1", "way/2", "node/4"}
     chosen = select_venues(venues, {}, set(), listed)
-    assert [(v.osm_id, v.basis) for v in chosen] == [("way/2", BASIS_LISTED)]
+    assert [(v.osm_id, v.basis) for v in chosen] == [("way/2", BASIS_LISTED), ("node/4", BASIS_LISTED)]
     assert "way(id:2);" in overpass_query((60.1, 24.9, 60.2, 25.0), also=listed)
 
 

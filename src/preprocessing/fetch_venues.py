@@ -181,7 +181,8 @@ def fetch_overpass(query: str) -> dict:
 
 def elements_to_venues(elements: list[dict], area, included: frozenset[str] = frozenset()) -> list[Venue]:
     """OSM elements -> named venues of the right kinds inside `area` (EPSG:3879),
-    plus the hand-listed `included` ones wherever they are.
+    plus the hand-listed `included` ones wherever they are and whatever their
+    kind (a bar with a terrace that OSM calls a nightclub).
 
     All of them, seated or not; `select_venues` decides which have a terrace."""
     venues = []
@@ -189,7 +190,8 @@ def elements_to_venues(elements: list[dict], area, included: frozenset[str] = fr
         tags = element.get("tags") or {}
         name = (tags.get("name") or "").strip()
         seating = (tags.get("outdoor_seating") or "").strip().lower()
-        if not name or tags.get("amenity") not in AMENITIES:
+        osm_id = f"{element['type']}/{element['id']}"
+        if not name or (tags.get("amenity") not in AMENITIES and osm_id not in included):
             continue
         if "lat" in element:
             lat, lon = element["lat"], element["lon"]
@@ -199,9 +201,9 @@ def elements_to_venues(elements: list[dict], area, included: frozenset[str] = fr
             continue
         venues.append(
             Venue(
-                osm_id=f"{element['type']}/{element['id']}",
+                osm_id=osm_id,
                 name=name,
-                amenity=tags["amenity"],
+                amenity=tags.get("amenity"),
                 lon=float(lon),
                 lat=float(lat),
                 tags=tags,
