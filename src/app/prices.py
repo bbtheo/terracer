@@ -22,24 +22,72 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import store as storage  # noqa: E402
 
-# Lowest and highest price accepted, in cents.
+# Lowest and highest price accepted, in cents. Each glass a drink comes in is a
+# price of its own. The drink's own name is the glass a card offers first (beer
+# 0,5 l, long drink and cider 0,33 l, wine 12 cl), and the other glasses add
+# their size in centilitres (`beer_40cl`); a wine bottle is `wine_bottle`.
+# From `guinness` on are drinks a card adds by name: beers in a beer's
+# glasses, the rest in one measure.
 ITEMS = {
     "beer": (200, 2000),
+    "beer_33cl": (200, 2000),
+    "beer_40cl": (200, 2000),
     "long_drink": (200, 2000),
+    "long_drink_40cl": (200, 2000),
+    "long_drink_50cl": (200, 2000),
     "cider": (200, 2000),
+    "cider_40cl": (200, 2000),
+    "cider_50cl": (200, 2000),
     "wine": (300, 2500),
+    "wine_16cl": (300, 3000),
+    "wine_24cl": (400, 4000),
+    "wine_bottle": (1500, 15000),
     "coffee": (100, 1000),
+    "guinness": (200, 2000),
+    "guinness_33cl": (200, 2000),
+    "guinness_40cl": (200, 2000),
+    "spaten": (200, 2000),
+    "spaten_33cl": (200, 2000),
+    "spaten_40cl": (200, 2000),
+    "pilsner_urquell": (200, 2000),
+    "pilsner_urquell_33cl": (200, 2000),
+    "pilsner_urquell_40cl": (200, 2000),
+    "paulaner": (200, 2000),
+    "paulaner_33cl": (200, 2000),
+    "paulaner_40cl": (200, 2000),
+    "na_beer": (200, 1500),
+    "seltzer": (200, 1500),
+    "gin_tonic": (400, 2500),
+    "spritz": (400, 2500),
+    "sparkling_wine": (300, 2500),
+    "shot": (200, 1500),
+    "soft_drink": (100, 1000),
 }
 # A drink's happy hour price is kept under the drink's name with this ending, and may be half as low.
 HAPPY = "_hh"
 PRICED = {**ITEMS, **{item + HAPPY: (low // 2, high) for item, (low, high) in ITEMS.items()}}
+# What one visit, and all visits together in a window, may send. A message
+# counts once however many prices it carries: a card saved, a card vouched for,
+# a closure. Suggested drinks have limits of their own, so they never use up
+# what prices may send.
 MAX_PER_VISIT = 20
-MAX_PER_WINDOW = 60  # from all visitors together
+MAX_PER_WINDOW = 60
+SUGGEST_PER_VISIT = 5
+SUGGEST_PER_WINDOW = 20
 WINDOW_S = 600
+MAX_DRINK_NAME = 60  # characters in a drink a visitor suggests
+# A suggested drink may come with what it costs, between these (cents, as the database checks).
+SUGGEST_CENTS = (50, 15000)
+SUGGEST_KEEP_DAYS = 90  # suggestions nobody has dealt with by then are deleted
 MAX_AGE_S = 60
 ALL_DAYS = 127  # the weekdays as bits, Monday the lowest
 DAY_MIN = 1440
 STEP_MIN = 30
+
+
+def _euros(cents: int) -> str:
+    """5,50 or 20: how a price reads on the page."""
+    return f"{cents // 100},{cents % 100:02d}" if cents % 100 else str(cents // 100)
 
 
 class Rejected(ValueError):
@@ -49,8 +97,10 @@ class Rejected(ValueError):
 class Limits:
     """How much one visit, and all visits together, may send in a while."""
 
-    def __init__(self, clock=time.time):
+    def __init__(self, clock=time.time, per_visit: int = MAX_PER_VISIT, per_window: int = MAX_PER_WINDOW):
         self._clock = clock
+        self._per_visit_max = per_visit
+        self._per_window_max = per_window
         self._lock = threading.Lock()
         self._per_visit: dict[str, int] = {}
         self._recent: deque[float] = deque()
@@ -60,7 +110,7 @@ class Limits:
         with self._lock:
             while self._recent and now - self._recent[0] > WINDOW_S:
                 self._recent.popleft()
-            if self._per_visit.get(visit, 0) >= MAX_PER_VISIT or len(self._recent) >= MAX_PER_WINDOW:
+            if self._per_visit.get(visit, 0) >= self._per_visit_max or len(self._recent) >= self._per_window_max:
                 raise Rejected("Too much at once, try again later")
             self._per_visit[visit] = self._per_visit.get(visit, 0) + 1
             self._recent.append(now)
@@ -111,11 +161,12 @@ class _Book:
             entry = self._shown.get(key)
             return list(entry) if entry else None
 
-    def _submit(self, key, value, visit: str, vouch: bool = False) -> tuple[str, list]:
+    def _submit(self, key, value, visit: str, vouch: bool = False, counted: bool = False) -> tuple[str, list]:
         """Save a value, or a vouch for the one shown. Returns what happened and
         the entry that shows: `report` when the value now shows, `vouch` when it
         backed the one shown, `pending` when it is a change that waits for a
-        second visitor, and `same` when this visit had already backed it."""
+        second visitor, and `same` when this visit had already backed it.
+        `counted`: the message it came in has already counted towards the limits."""
         now = self._clock()
         with self._lock:
             entry = self._shown.get(key)
@@ -124,7 +175,8 @@ class _Book:
                 raise Rejected(self.CHANGED)
             if entry is not None and self._backed.get((visit, key)) == value:
                 return ("same" if same else "pending"), list(entry)
-        self.limits.spend(visit)
+        if not counted:
+            self.limits.spend(visit)
         # A change to what shows needs someone else to have reported it too.
         others = 0
         if not same and entry is not None:
@@ -198,7 +250,7 @@ class PriceBook(_Book):
             raise Rejected("That terrace is not on the list")
         low, high = PRICED[item]
         if isinstance(cents, bool) or not isinstance(cents, int) or not low <= cents <= high:
-            raise Rejected(f"Enter a price between {low // 100} and {high // 100} euros")
+            raise Rejected(f"Enter a price between {_euros(low)} and {_euros(high)} euros")
 
     def snapshot(self) -> dict[str, dict[str, list[int]]]:
         """{venue: {item: [cents, vouches, confirmed (seconds since 1970)]}}."""
@@ -212,10 +264,10 @@ class PriceBook(_Book):
     def current(self, venue: str, item: str) -> list[int] | None:
         return self._current((venue, item))
 
-    def submit(self, venue, item, cents, visit: str, vouch: bool = False) -> tuple[str, list[int]]:
+    def submit(self, venue, item, cents, visit: str, vouch: bool = False, counted: bool = False) -> tuple[str, list[int]]:
         """Save a price, or a vouch for the price shown (see `_Book._submit`)."""
         self._check(venue, item, cents)
-        return self._submit((venue, item), cents, visit, vouch)
+        return self._submit((venue, item), cents, visit, vouch, counted)
 
     def vouch_all(self, venue, seen: dict, visit: str) -> dict[str, list[int] | None]:
         """Vouch for the prices a visitor saw at a venue, {item: cents}, where they still show."""
@@ -274,9 +326,9 @@ class HappyHourBook(_Book):
     def current(self, venue: str) -> list[int] | None:
         return self._flat(self._current(venue))
 
-    def submit(self, venue, hours, visit: str, vouch: bool = False) -> tuple[str, list[int]]:
+    def submit(self, venue, hours, visit: str, vouch: bool = False, counted: bool = False) -> tuple[str, list[int]]:
         """Save a venue's happy hour, or a vouch for the one shown (see `_Book._submit`)."""
-        kind, entry = self._submit(venue, self._check(venue, hours), visit, vouch)
+        kind, entry = self._submit(venue, self._check(venue, hours), visit, vouch, counted)
         return kind, self._flat(entry)
 
     def vouch(self, venue, hours, visit: str) -> list[int] | None:
@@ -292,7 +344,8 @@ def take(book: PriceBook, hours: HappyHourBook, sent, visit: str) -> tuple[dict,
     Returns the reply for the page and what to add to the usage log. The reply:
     `prices` and `happy` are the entries that now show, `waiting` and
     `happy_waiting` say which of the visitor's changes need a second visitor,
-    and `errors` ({item or `happy`: text}) which were not saved and why."""
+    and `errors` ({item, `happy`, or `all` for the whole message: text})
+    which were not saved and why."""
     sent = sent if isinstance(sent, dict) else {}
     venue, prices, happy = sent.get("venue"), sent.get("prices"), sent.get("happy")
     prices = prices if isinstance(prices, dict) else {}
@@ -301,9 +354,11 @@ def take(book: PriceBook, hours: HappyHourBook, sent, visit: str) -> tuple[dict,
     if len(prices) > len(PRICED):
         reply["errors"]["all"] = "That terrace is not on the list"
         return reply, logs
+    if not prices and happy is None:
+        return reply, logs
     try:
+        book.limits.spend(visit)  # the whole card counts once, however many prices are on it
         if sent.get("vouch"):
-            book.limits.spend(visit)  # the whole card counts once
             reply["prices"] = book.vouch_all(venue, prices, visit)
             if happy is not None:
                 reply["happy"] = hours.vouch(venue, happy, visit)
@@ -315,7 +370,7 @@ def take(book: PriceBook, hours: HappyHourBook, sent, visit: str) -> tuple[dict,
         return reply, logs
     for item, cents in prices.items():
         try:
-            kind, entry = book.submit(venue, item, cents, visit)
+            kind, entry = book.submit(venue, item, cents, visit, counted=True)
         except Rejected as error:
             reply["errors"][item] = str(error)
             if isinstance(venue, str) and isinstance(item, str):
@@ -329,7 +384,7 @@ def take(book: PriceBook, hours: HappyHourBook, sent, visit: str) -> tuple[dict,
             logs.append(("price", {"venue": venue, "item": item, "cents": cents, "kind": kind}))
     if happy is not None:
         try:
-            kind, entry = hours.submit(venue, happy, visit)
+            kind, entry = hours.submit(venue, happy, visit, counted=True)
         except Rejected as error:
             reply["errors"]["happy"] = str(error)
             if isinstance(venue, str):
@@ -350,3 +405,27 @@ def report_closed(store, venues: set[str], limits: Limits, venue, closed, visit:
         raise Rejected("That terrace is not on the list")
     limits.spend(visit)
     store.add_closure({"venue_id": venue, "closed": closed, "visit": visit, "created_at": storage.now_iso(now)})
+
+
+def suggest_drink(store, venues: set[str], limits: Limits, venue, name, visit: str, now: float, cents=None) -> None:
+    """A visitor names a drink a card does not list, and may say what it costs
+    at the venue. It is kept for whoever looks after the list of drinks and
+    never shows on the page. Once the drink is on the list, the price can go
+    in as that visit's report (see CLAUDE.md)."""
+    if not isinstance(venue, str) or venue not in venues:
+        raise Rejected("That terrace is not on the list")
+    # Half of a character that takes two in JavaScript cannot be stored, so it goes.
+    name = "".join(c for c in name if not "\ud800" <= c <= "\udfff") if isinstance(name, str) else ""
+    name = " ".join(name.split())
+    if not name or len(name) > MAX_DRINK_NAME:
+        raise Rejected("Name the drink")
+    low, high = SUGGEST_CENTS
+    if cents is not None and (isinstance(cents, bool) or not isinstance(cents, int) or not low <= cents <= high):
+        raise Rejected(f"Enter a price between {_euros(low)} and {_euros(high)} euros")
+    limits.spend(visit)
+    store.add_suggestion({"venue_id": venue, "name": name, "cents": cents, "visit": visit, "created_at": storage.now_iso(now)})
+
+
+def forget_suggestions(store, now: float) -> None:
+    """Delete the suggested drinks nobody has dealt with in SUGGEST_KEEP_DAYS."""
+    store.forget_suggestions(storage.now_iso(now - SUGGEST_KEEP_DAYS * 86400))

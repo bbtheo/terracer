@@ -9,8 +9,9 @@ Rows are plain dicts. A price report: venue_id, item, cents, kind (`report`,
 `vouch` or `pending`), visit, created_at. A happy hour report has days,
 start_min and end_min in place of item and cents: the weekdays as bits with
 Monday the lowest, and minutes from midnight, all zero for "no happy hour".
-A closure report: venue_id, closed, visit, created_at. An event: visit, name,
-detail, created_at. Times are ISO 8601 in UTC. Zero Shiny imports, so this is
+A closure report: venue_id, closed, visit, created_at. A drink a visitor
+suggests: venue_id, name, cents (what it costs there, or None), visit,
+created_at. An event: visit, name, detail, created_at. Times are ISO 8601 in UTC. Zero Shiny imports, so this is
 testable on its own.
 """
 
@@ -118,6 +119,14 @@ create table if not exists closure_reports (
   visit text not null,
   created_at text not null
 );
+create table if not exists drink_suggestions (
+  id integer primary key autoincrement,
+  venue_id text not null,
+  name text not null,
+  cents integer,
+  visit text not null,
+  created_at text not null
+);
 create table if not exists events (
   id integer primary key autoincrement,
   visit text not null,
@@ -159,6 +168,9 @@ class SqliteStore:
         self._lock = threading.Lock()
         self._db = sqlite3.connect(str(path), check_same_thread=False)
         self._db.executescript(_SQLITE_SCHEMA)
+        # A file made before suggestions could carry a price.
+        if "cents" not in [row[1] for row in self._db.execute("pragma table_info(drink_suggestions)")]:
+            self._db.execute("alter table drink_suggestions add column cents integer")
 
     def current_prices(self) -> list[dict]:
         with self._lock:
@@ -210,6 +222,18 @@ class SqliteStore:
                 "insert into closure_reports (venue_id, closed, visit, created_at) values (?, ?, ?, ?)",
                 [row["venue_id"], int(row["closed"]), row["visit"], row["created_at"]],
             )
+
+    def add_suggestion(self, row: dict) -> None:
+        with self._lock, self._db:
+            self._db.execute(
+                "insert into drink_suggestions (venue_id, name, cents, visit, created_at) values (?, ?, ?, ?, ?)",
+                [row["venue_id"], row["name"], row.get("cents"), row["visit"], row["created_at"]],
+            )
+
+    def forget_suggestions(self, before: str) -> None:
+        """Delete the suggested drinks made before a time (ISO 8601)."""
+        with self._lock, self._db:
+            self._db.execute("delete from drink_suggestions where created_at < ?", [before])
 
     def add_events(self, rows: list[dict]) -> None:
         with self._lock, self._db:
@@ -272,6 +296,13 @@ class SupabaseStore:
 
     def add_closure(self, row: dict) -> None:
         self._insert("/closure_reports", row)
+
+    def add_suggestion(self, row: dict) -> None:
+        self._insert("/drink_suggestions", row)
+
+    def forget_suggestions(self, before: str) -> None:
+        """Delete the suggested drinks made before a time (ISO 8601)."""
+        self._http.delete("/drink_suggestions", params={"created_at": f"lt.{before}"}, headers={"Prefer": "return=minimal"}).raise_for_status()
 
     def add_events(self, rows: list[dict]) -> None:
         self._insert("/events", rows)

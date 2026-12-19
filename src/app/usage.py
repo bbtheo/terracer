@@ -14,7 +14,7 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import store as storage  # noqa: E402
 
-# Events the page may send. The server adds `price`, `price_rejected`, `check`, `happy_hour`, `closed` and `end` itself.
+# Events the page may send. The server adds `price`, `price_rejected`, `check`, `happy_hour`, `closed`, `suggest` and `end` itself.
 PAGE_EVENTS = frozenset({"open", "select", "time", "date", "view", "board", "locate", "prices", "drink"})
 MAX_PER_VISIT = 400
 MAX_FIELDS = 8

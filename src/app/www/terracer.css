@@ -199,6 +199,20 @@ html, body { height: 100%; margin: 0; background: #15151a; overscroll-behavior: 
 .grid.one { grid-template-columns: 1fr 88px; }
 .grid .th { padding: 0 10px 4px 0; font-size: 12.5px; font-weight: 800; color: var(--mut); text-align: right; white-space: nowrap; }
 .grid .name { padding: 7px 0; font-size: 16px; font-weight: 800; line-height: 1.15; }
+.grid .name small { font-size: 12.5px; font-weight: 700; color: var(--mut); white-space: nowrap; }
+/* Last on the table: the drinks added by name and the way to add one fold away behind this */
+.prices button.show-all {
+  display: flex; align-items: center; gap: 4px; height: 32px; margin: -4px 0 8px; padding: 0;
+  background: none; color: var(--mut); font-size: 13px; font-weight: 800;
+}
+.grid.more-drinks { padding-top: 0; border-top: 0; }
+.show-all svg { width: 14px; height: 14px; transition: transform .15s; }
+.show-all[aria-expanded="true"] svg { transform: rotate(180deg); }
+/* Under a price being typed: the glasses it can be for */
+.glass-ask { grid-column: 1 / -1; display: flex; align-items: center; gap: 10px; padding: 2px 0 6px; }
+.glass-ask span { flex: none; font-size: 12.5px; font-weight: 800; color: var(--mut); }
+.glass-ask .chips { flex: 1; }
+.glass-ask .chips button { height: 32px; }
 .cell, .cell-form input {
   display: block; width: 100%; height: 38px; padding: 0 10px; border: 2px solid transparent; border-radius: 12px;
   background: none; color: var(--ink); font: inherit; font-size: 17px; font-weight: 800; font-variant-numeric: tabular-nums; text-align: right;
@@ -211,6 +225,49 @@ html, body { height: 100%; margin: 0; background: #15151a; overscroll-behavior: 
 .cell-form input { border-color: var(--sun); outline: 0; user-select: text; -webkit-user-select: text; }
 .hint, .price-error { padding: 8px 0 12px; font-size: 12.5px; font-weight: 700; color: var(--mut); }
 .price-error { font-weight: 800; color: var(--sun); }
+/* Adding a drink: a button that opens the drinks to pick, with a search for the rest */
+.prices button.add-drink {
+  display: flex; align-items: center; justify-content: center; gap: 6px; width: 100%; height: 40px; margin-bottom: 12px;
+  border: 2px dashed var(--slot); border-radius: 12px; background: none; color: var(--ink); font-size: 14px; font-weight: 800;
+}
+.add-drink svg { width: 13px; height: 13px; }
+.picker { margin-bottom: 12px; padding: 10px 12px 12px; border: 2px solid var(--slot); border-radius: 14px; }
+.picker-head { display: flex; justify-content: space-between; align-items: center; gap: 10px; font-size: 14px; font-weight: 800; }
+.found-list { padding: 10px 0; }
+.found-list:empty { padding: 4px 0; }
+.drink-chips { display: flex; flex-wrap: wrap; gap: 6px; }
+.prices .drink-chips button {
+  height: 34px; padding: 0 14px; border-radius: 17px; background: var(--slot); color: var(--ink);
+  font-size: 13.5px; font-weight: 800; white-space: nowrap;
+}
+.find {
+  display: flex; align-items: center; gap: 8px; height: 40px; padding: 0 12px; border: 2px solid var(--slot); border-radius: 12px;
+  color: var(--mut); cursor: text;
+}
+.find:focus-within { border-color: var(--sun); }
+.find svg { flex: none; width: 16px; height: 16px; }
+.find input {
+  flex: 1; min-width: 0; height: 100%; padding: 0; border: 0; outline: 0; background: none;
+  color: var(--ink); font: inherit; font-size: 16px; font-weight: 800; user-select: text; -webkit-user-select: text;
+}
+.find input::placeholder { color: var(--mut); font-weight: 700; opacity: 1; }
+.nomatch { display: flex; justify-content: space-between; align-items: center; gap: 10px; padding: 6px 0; font-size: 13px; font-weight: 700; color: var(--mut); }
+/* A drink not on the list: suggested by name, with what it costs here if the visitor knows */
+.suggest-lead { padding: 0 0 8px; font-size: 13px; font-weight: 700; color: var(--mut); }
+.suggest-lead.error { font-weight: 800; color: var(--sun); }
+.suggest-row { display: flex; align-items: center; gap: 8px; }
+.suggest-row span { flex: 1; min-width: 0; font-size: 12.5px; font-weight: 700; line-height: 15px; color: var(--mut); }
+.suggest-row input {
+  flex: none; width: 92px; height: 38px; padding: 0 10px; border: 2px solid var(--slot); border-radius: 12px; outline: 0;
+  background: none; color: var(--ink); font: inherit; font-size: 17px; font-weight: 800; font-variant-numeric: tabular-nums; text-align: right;
+  user-select: text; -webkit-user-select: text;
+}
+.suggest-row input:focus { border-color: var(--sun); }
+.suggest-row input::placeholder { color: var(--mut); opacity: .6; }
+.prices .suggest-row button {
+  flex: none; height: 38px; padding: 0 14px; border-radius: 12px; background: var(--ink); color: var(--sheet);
+  font-size: 13.5px; font-weight: 800; white-space: nowrap;
+}
 /* Under the prices: one button for the whole card, and the question for a venue that is gone */
 .price-foot { flex: none; padding: 0 16px; }
 .check, .gone {
@@ -283,8 +340,11 @@ html, body { height: 100%; margin: 0; background: #15151a; overscroll-behavior: 
 
 /* The drink whose price shows: a round button under the locate button, or
    beside the leaderboard button once the list covers the map. Its choices are
-   a row of icons here and a menu with names on a wide window. */
+   a row of icons here, with a sixth button for the drinks found by name, and
+   a menu with names on a wide window. A drink without an icon is named on the
+   button. Open, the choices go over the list. */
 .drinks { position: absolute; right: 10px; top: calc(54px + env(safe-area-inset-top)); z-index: 1; }
+.drinks.open { z-index: 3; }
 .drink {
   position: relative; width: 38px; height: 38px; padding: 0; border: 0; border-radius: 19px; cursor: pointer;
   display: grid; place-items: center; background: var(--sheet); color: var(--ink); box-shadow: 0 2px 8px #2b1f6626;
@@ -312,6 +372,22 @@ html, body { height: 100%; margin: 0; background: #15151a; overscroll-behavior: 
 .sheet .drink, .sheet .drink-menu button { width: 44px; height: 44px; border-radius: 22px; }
 .sheet .drink { background: var(--slot); box-shadow: none; }
 .sheet .drink-menu { right: 0; top: 0; padding: 0; border-radius: 22px; background: var(--slot); box-shadow: none; }
+.drink.named, .sheet .drink.named { width: auto; padding: 0 14px; font-size: 13px; font-weight: 800; white-space: nowrap; }
+.drink-names {
+  display: none; position: absolute; right: 0; top: calc(100% + 6px); width: 206px;
+  max-height: calc(100vh - 140px - env(safe-area-inset-top)); overflow-y: auto; padding: 6px;
+  border-radius: 18px; background: var(--sheet); box-shadow: 0 8px 32px #2b1f6633;
+}
+.drink-names.open { display: block; }
+.drink-names hr { margin: 4px 10px; border: 0; border-top: 2px solid var(--slot); }
+.drink-menu .drink-names button.by-name {
+  display: flex; align-items: center; width: 100%; height: 31px; padding: 0 10px; border-radius: 10px;
+  font-size: 14px; font-weight: 800; text-align: left;
+}
+.drink-menu .drink-names span { display: block; }
+.drink-menu .drink-names button.by-name.on { background: var(--row); color: var(--ink); }
+/* Six buttons beside the leaderboard button on the narrowest phones */
+@media (max-width: 359px) { .sheet .drink-menu button { width: 40px; } }
 
 /* Wide windows: the map edge to edge, the list as a floating card on the left
    (LIST_ROOM in terracer.js) and the time on a bar along the bottom of the map. */
@@ -345,10 +421,13 @@ html, body { height: 100%; margin: 0; background: #15151a; overscroll-behavior: 
 #app.wide .locate, #app.wide .locate-note { display: none; }
 #app.wide .drinks { right: 16px; top: 70px; z-index: 7; }
 #app.wide .drink { width: 44px; height: 44px; border-radius: 22px; }
+#app.wide .drink.named { width: auto; padding: 0 16px; font-size: 14px; }
 #app.wide .drink svg { width: 22px; height: 22px; }
 #app.wide .drinks.open .drink { background: var(--ink); color: var(--sheet); }
 #app.wide .drink-note { display: none; }
-#app.wide .drink-menu { display: block; right: 54px; top: 0; width: 214px; padding: 6px; border-radius: 18px; }
+#app.wide .drink-menu {
+  display: block; right: 54px; top: 0; width: 214px; max-height: calc(100vh - 102px); overflow-y: auto; padding: 6px; border-radius: 18px;
+}
 #app.wide .drink-menu[hidden] { display: none; }
 #app.wide .drink-title { display: block; padding: 6px 10px; font-size: 12px; font-weight: 800; color: var(--mut); }
 #app.wide .drink-menu button {
@@ -359,6 +438,9 @@ html, body { height: 100%; margin: 0; background: #15151a; overscroll-behavior: 
 #app.wide .drink-menu button.on { background: var(--row); color: var(--ink); }
 #app.wide .drink-menu span { display: block; flex: 1; }
 #app.wide .drink-menu .tick { display: block; width: 16px; height: 16px; color: var(--sun); }
+#app.wide .drink-menu button.drink-more { display: none; }
+#app.wide .drink-names { display: block; position: static; width: auto; max-height: none; overflow: visible; padding: 0; border-radius: 0; background: none; box-shadow: none; }
+#app.wide .drink-menu button.by-name { height: 32px; }
 #app.wide .credit { left: 432px; top: 8px; }
 #app.wide .board {
   inset: 16px auto 16px 16px; width: 400px; padding-top: 0; overflow: hidden;
@@ -400,6 +482,21 @@ html, body { height: 100%; margin: 0; background: #15151a; overscroll-behavior: 
 #app.wide .prices .cell, #app.wide .prices .cell-form input { height: 30px; padding: 0 8px; border-radius: 10px; font-size: 15px; }
 #app.wide .prices button.cell:hover:not(.add) { background: var(--line); }
 #app.wide .prices .hint, #app.wide .prices .price-error { padding: 6px 0 8px; font-size: 12px; }
+#app.wide .prices .grid .name small { font-size: 12px; }
+#app.wide .prices .glass-ask span { font-size: 12px; }
+#app.wide .prices .glass-ask .chips button { height: 28px; }
+#app.wide .prices button.show-all { height: 28px; font-size: 12px; }
+#app.wide .prices button.add-drink { height: 34px; margin-bottom: 8px; border-radius: 10px; font-size: 13px; }
+#app.wide .prices .picker { margin-bottom: 8px; padding: 8px 10px 10px; border-radius: 12px; }
+#app.wide .prices .picker-head { font-size: 13px; }
+#app.wide .prices .found-list { padding: 8px 0; }
+#app.wide .prices .drink-chips button { height: 28px; padding: 0 11px; font-size: 12.5px; }
+#app.wide .prices .find { height: 34px; border-radius: 10px; }
+#app.wide .prices .find input { font-size: 14.5px; }
+#app.wide .prices .nomatch, #app.wide .prices .suggest-lead { font-size: 12px; }
+#app.wide .prices .suggest-row input, #app.wide .prices .suggest-row button { height: 32px; border-radius: 10px; }
+#app.wide .prices .suggest-row input { width: 80px; font-size: 15px; }
+#app.wide .prices .suggest-row button { padding: 0 12px; font-size: 12.5px; }
 #app.wide .prices .check, #app.wide .prices .gone { padding: 8px 0; font-size: 12px; }
 #app.wide .prices .check button, #app.wide .prices .gone.ask button { height: 30px; padding: 0 14px; border-radius: 15px; font-size: 12.5px; }
 #app.wide .prices .gone.ask { font-size: 14.5px; }

@@ -1192,8 +1192,9 @@
   }
 
   // Zoomed in, an open venue with a price for the chosen drink is marked by the
-  // price itself, with a small clock in front while it is a happy hour price.
-  // A closed one stays a plain dot. Where
+  // price itself, with a small clock in front while it is a happy hour price
+  // and the glass after it in smaller type when it is not the glass offered
+  // first (a bar with only a 0,4 l beer). A closed one stays a plain dot. Where
   // two markers would touch, both stay dots with the price on a tag beside
   // them, on whichever side is free. A tag with no free side is left out, so
   // a crowded corner shows plain dots until the map is zoomed in further.
@@ -1203,6 +1204,29 @@
   const DOT_BOX = 9, SELECTED_DOT_BOX = 12; // half a dot's box, with its outline
   const PRICE_FONT = '800 11px Nunito, system-ui', SELECTED_PRICE_FONT = '800 12.5px Nunito, system-ui', LABEL_FONT = '800 13px Nunito, system-ui';
   const CLOCK_ROOM = 12, SELECTED_CLOCK_ROOM = 14, TAG_CLOCK_ROOM = 11; // what the clock adds to a marker's width
+  const GLASS_FONT = '800 10px Nunito, system-ui', SELECTED_GLASS_FONT = '800 11px Nunito, system-ui', GLASS_GAP = 3;
+  // How wide a marker's words are, the price and any glass after it. Tags use the plain fonts.
+  function markWidth(text, glass, on) {
+    ctx.font = on ? SELECTED_PRICE_FONT : PRICE_FONT;
+    const w = ctx.measureText(text).width;
+    if (!glass) return w;
+    ctx.font = on ? SELECTED_GLASS_FONT : GLASS_FONT;
+    return w + GLASS_GAP + ctx.measureText(glass).width;
+  }
+  function drawMarkText(X, Y, text, glass, on) {
+    const left = X - markWidth(text, glass, on) / 2;
+    ctx.font = on ? SELECTED_PRICE_FONT : PRICE_FONT;
+    ctx.fillStyle = '#FFFFFF';
+    ctx.textBaseline = 'middle';
+    ctx.textAlign = 'left';
+    ctx.fillText(text, left, Y + 0.5);
+    if (!glass) return;
+    const w = ctx.measureText(text).width;
+    ctx.font = on ? SELECTED_GLASS_FONT : GLASS_FONT;
+    ctx.globalAlpha = 0.85;
+    ctx.fillText(glass, left + w + GLASS_GAP, Y + 0.5);
+    ctx.globalAlpha = 1;
+  }
   const touches = (p, q) => Math.abs(p.X - q.X) < p.w + q.w && Math.abs(p.Y - q.Y) < p.h + q.h;
   let markLayout = new Map(), marksKey = '', pricesVersion = 0;
   function layoutMarks() {
@@ -1212,15 +1236,14 @@
     const marks = markLayout = new Map();
     // Each venue's marker as a box in screen pixels from the map's origin: X and Y
     // are its centre, w and h half its size. The layout is the same wherever the map is panned.
-    const boxes = [];
+    const boxes = [], mine = chosenDrink();
     for (const b of BARS) {
-      const price = isOpen(b, slot) ? priceAt(b, drink, slot) : null, on = b === selected, X = b.x / zoom, Y = -b.y / zoom;
+      const price = isOpen(b, slot) ? drinkPrice(b, mine, slot) : null, on = b === selected, X = b.x / zoom, Y = -b.y / zoom;
       const dot = on ? SELECTED_DOT_BOX : DOT_BOX;
       if (price === null) { boxes.push({ b, X, Y, w: dot, h: dot, dot, text: null }); continue; }
-      const text = euros(price.cents), happy = price.happy;
-      ctx.font = on ? SELECTED_PRICE_FONT : PRICE_FONT;
-      const width = ctx.measureText(text).width + (on ? SELECTED_PILL_PAD : PILL_PAD) + (!happy ? 0 : on ? SELECTED_CLOCK_ROOM : CLOCK_ROOM);
-      boxes.push({ b, X, Y, w: width / 2 + 1, h: (on ? SELECTED_PILL_H : PILL_H) / 2 + 1, dot, text, on, happy });
+      const text = euros(price.cents), happy = price.happy, glass = price.glass;
+      const width = markWidth(text, glass, on) + (on ? SELECTED_PILL_PAD : PILL_PAD) + (!happy ? 0 : on ? SELECTED_CLOCK_ROOM : CLOCK_ROOM);
+      boxes.push({ b, X, Y, w: width / 2 + 1, h: (on ? SELECTED_PILL_H : PILL_H) / 2 + 1, dot, text, glass, on, happy });
     }
     // The selected venue's name sits above its marker and covers what is under it.
     if (selected) {
@@ -1231,20 +1254,19 @@
     for (const p of boxes) {
       if (p.text === null) { taken.push(p); continue; }
       if (boxes.some((q) => q !== p && touches(p, q))) crowded.push(p);
-      else { marks.set(p.b, { pill: true, text: p.text, happy: p.happy }); taken.push(p); }
+      else { marks.set(p.b, { pill: true, text: p.text, glass: p.glass, happy: p.happy }); taken.push(p); }
     }
     for (const p of crowded) taken.push({ b: p.b, X: p.X, Y: p.Y, w: p.dot, h: p.dot });
     // The selected venue picks its side first. Its name sits above it, so its tag never does.
     crowded.sort((p, q) => !!q.on - !!p.on);
-    ctx.font = PRICE_FONT;
     for (const p of crowded) {
-      const w = (ctx.measureText(p.text).width + TAG_PAD + (p.happy ? TAG_CLOCK_ROOM : 0)) / 2, h = TAG_H / 2, reach = p.dot + TAG_GAP;
+      const w = (markWidth(p.text, p.glass, false) + TAG_PAD + (p.happy ? TAG_CLOCK_ROOM : 0)) / 2, h = TAG_H / 2, reach = p.dot + TAG_GAP;
       const sides = [[reach + w, 0], [-reach - w, 0], [0, reach + h], [0, -reach - h]];
       for (const [dx, dy] of p.on ? sides.slice(0, 3) : sides) {
         const tag = { X: p.X + dx, Y: p.Y + dy, w: w + 1, h: h + 1 };
         if (taken.some((q) => q.b !== p.b && touches(tag, q))) continue;
         taken.push(tag);
-        marks.set(p.b, { pill: false, text: p.text, happy: p.happy, dx, dy, w: 2 * w, h: 2 * h });
+        marks.set(p.b, { pill: false, text: p.text, glass: p.glass, happy: p.happy, dx, dy, w: 2 * w, h: 2 * h });
         break;
       }
     }
@@ -1270,8 +1292,7 @@
   }
   function drawPill(b, m, sunny, isSelected) {
     const X = px(b.x), Y = py(b.y), pad = isSelected ? SELECTED_PILL_PAD : PILL_PAD, room = !m.happy ? 0 : isSelected ? SELECTED_CLOCK_ROOM : CLOCK_ROOM;
-    ctx.font = isSelected ? SELECTED_PRICE_FONT : PRICE_FONT;
-    const w = ctx.measureText(m.text).width + pad + room, h = isSelected ? SELECTED_PILL_H : PILL_H;
+    const w = markWidth(m.text, m.glass, isSelected) + pad + room, h = isSelected ? SELECTED_PILL_H : PILL_H;
     const colour = sunny ? P.sun : P.dot;
     ctx.beginPath();
     ctx.roundRect(X - w / 2, Y - h / 2, w, h, h / 2);
@@ -1281,10 +1302,7 @@
     ctx.strokeStyle = '#FFFFFF';
     ctx.stroke();
     if (m.happy) drawClock(X - w / 2 + pad / 2 + 3.5, Y, isSelected ? 4.6 : 4, colour);
-    ctx.fillStyle = '#FFFFFF';
-    ctx.textBaseline = 'middle';
-    ctx.textAlign = 'center';
-    ctx.fillText(m.text, X + room / 2, Y + 0.5);
+    drawMarkText(X + room / 2, Y, m.text, m.glass, isSelected);
   }
   // A tag takes its dot's colour and points at it with a small arrow.
   function drawTag(b, m, sunny) {
@@ -1315,11 +1333,7 @@
     arrow();
     ctx.fill();
     if (m.happy) drawClock(X - w + TAG_PAD / 2 + 3, Y, 3.6, sunny ? P.sun : P.dot);
-    ctx.font = PRICE_FONT;
-    ctx.fillStyle = '#FFFFFF';
-    ctx.textBaseline = 'middle';
-    ctx.textAlign = 'center';
-    ctx.fillText(m.text, X + (m.happy ? TAG_CLOCK_ROOM / 2 : 0), Y + 0.5);
+    drawMarkText(X + (m.happy ? TAG_CLOCK_ROOM / 2 : 0), Y, m.text, m.glass, false);
   }
 
   function drawDot(b, s, sunny, isSelected = false) {
@@ -1784,14 +1798,12 @@
     if (!row || !order[row.dataset.i]) return;
     const bar = order[row.dataset.i];
     if (!e.target.closest('.edit')) { selectBar(bar, false); return; }
-    openPrices(bar);
-    if (e.target.closest('.ask')) openCell(drink);
+    showPrices(bar, !!e.target.closest('.ask'));
   });
   // The closed list's card has the same button for the venue it shows.
   mini.addEventListener('click', (e) => {
     if (!selected || !e.target.closest('.edit')) return;
-    openPrices(selected);
-    if (e.target.closest('.ask')) openCell(drink);
+    showPrices(selected, !!e.target.closest('.ask'));
   });
   list.addEventListener('scroll', () => renderRows(false), { passive: true });
 
@@ -2000,18 +2012,56 @@
   // where a drink's happy hour price is an item of its own: the drink's key with HAPPY on the end.
   // HAPPY_HOURS is { venue id: [days, start, end, vouches, confirmed] }: the weekdays as
   // bits with Monday the lowest, and minutes from midnight. No days: the venue has none.
+  // A drink comes in the glasses listed, smallest first, and each glass is an
+  // item of its own. The glass under the drink's own key is the one a card
+  // offers first and the one the map and the list compare. A glass `apart`
+  // (the wine bottle) never stands in for the others. `ask` is how a bar
+  // without prices asks for the drink's. `fi` and `also` are what finding a
+  // drink by name looks through. The long drink is a tentacle: "lonkero" means one too.
   const ITEMS = [
-    { key: 'beer', name: 'Beer', short: 'Beer', ask: 'a beer', hint: '0.5 l, the cheapest on tap', prefix: 'beer ',
+    { key: 'beer', name: 'Beer', short: 'Beer', ask: 'a beer', hint: 'The cheapest one', fi: 'olut', also: 'kalja bisse lager ipa',
+      glasses: [{ key: 'beer_33cl', glass: '0,33 l' }, { key: 'beer_40cl', glass: '0,4 l' }, { key: 'beer', glass: '0,5 l' }],
       icon: '<path d="M6 8h9v10a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2z"/><path d="M15 10.5h1.5a2 2 0 0 1 2 2v1.5a2 2 0 0 1-2 2H15"/><path d="M6 8a2.6 2.6 0 0 1 1.6-4.4 3.2 3.2 0 0 1 5.8 0A2.6 2.6 0 0 1 15 8"/>' },
-    { key: 'long_drink', name: 'Long drink', short: 'Long drink', ask: 'a long drink', hint: 'The cheapest, tap or can', prefix: 'long drink ',
-      icon: '<path d="M7.5 7h9l-1 13h-7z"/><path d="M8 12h8"/><path d="M12.5 12l2-9 2.5-.5"/>' },
-    { key: 'cider', name: 'Cider', short: 'Cider', ask: 'a cider', hint: 'The cheapest, tap or bottle', prefix: 'cider ',
-      icon: '<path d="M12 8.2c-1.9-1.5-6-.9-6 3.6 0 3.7 2.4 8 4.4 8 .8 0 1-.5 1.6-.5s.8.5 1.6.5c2 0 4.4-4.3 4.4-8 0-4.5-4.1-5.1-6-3.6z"/><path d="M12 8.2c0-2 .9-3.4 2.6-4"/>' },
-    { key: 'wine', name: 'Wine', short: 'Wine', ask: 'wine', hint: '12 cl, the cheapest glass', prefix: 'wine ',
+    { key: 'long_drink', name: 'Long drink', short: 'Long drink', ask: 'a long drink', hint: 'The cheapest, tap or can', fi: 'lonkero', also: 'lonkku',
+      glasses: [{ key: 'long_drink', glass: '0,33 l' }, { key: 'long_drink_40cl', glass: '0,4 l' }, { key: 'long_drink_50cl', glass: '0,5 l' }],
+      icon: '<path d="M15.2 20.87 14.59 18.77 14.06 17.51 13.13 15.98 10.99 13.12 10.5 12.19 10.2 11.12 10.14 10.22 10.24 9.46 10.52 8.72 10.95 8.09 11.5 7.58 12.14 7.23 12.83 7.04 13.52 7.02 13.96 7.09 14.38 7.23 14.75 7.42 15.09 7.67 15.38 7.96 15.61 8.28 15.78 8.62 15.92 9.16 15.94 9.51 15.88 10.02 15.7 10.47 15.44 10.84 15.12 11.11 14.76 11.29 14.52 11.36 14.15 11.37A0.6 0.6 0 0 1 14 12.56L14.63 12.62 15.32 12.51 15.77 12.33 16.22 12.08 16.63 11.74 16.99 11.33 17.29 10.84 17.53 10.3 17.67 9.7 17.73 9.07 17.68 8.41 17.52 7.75 17.25 7.11 16.88 6.49 16.12 5.66 15.14 5 14.39 4.68 13.99 4.56 13.15 4.42 12.71 4.4 12.27 4.41 11.38 4.54 10.94 4.65 10.06 4.99 9.23 5.48 8.46 6.1 7.78 6.85 7.48 7.27 6.97 8.19 6.76 8.69 6.46 9.78 6.34 10.52 6.29 11.24 6.34 12.61 6.57 13.88 6.94 15.03 7.37 16.05 8.39 18.18 8.75 19.21 8.85 19.82 8.85 20.11 8.76 20.69 8.6 21.13z"/><circle cx="10.57" cy="18.39" r="0.35"/><circle cx="8.75" cy="14.18" r="0.35"/><circle cx="8.68" cy="9.27" r="0.35"/>' },
+    { key: 'cider', name: 'Cider', short: 'Cider', ask: 'a cider', hint: 'The cheapest, tap or bottle', fi: 'siideri',
+      glasses: [{ key: 'cider', glass: '0,33 l' }, { key: 'cider_40cl', glass: '0,4 l' }, { key: 'cider_50cl', glass: '0,5 l' }],
+      icon: '<path d="M13.4 21H18l1-17h-9l.2 3.6"/><path d="M8.8 12c1.29-1.02 4.08-.61 4.08 2.45 0 2.51-1.63 5.44-2.99 5.44-.55 0-.68-.34-1.09-.34s-.54.34-1.09.34c-1.36 0-2.99-2.93-2.99-5.44 0-3.06 2.79-3.47 4.08-2.45z"/><path d="M8.8 12c0-1.36-.61-2.31-1.77-2.72"/>' },
+    { key: 'wine', name: 'Wine', short: 'Wine', ask: 'a glass of wine', hint: 'The cheapest glass', fi: 'viini', also: 'punaviini valkoviini roseviini red white rose',
+      glasses: [{ key: 'wine', glass: '12 cl' }, { key: 'wine_16cl', glass: '16 cl' }, { key: 'wine_24cl', glass: '24 cl' }, { key: 'wine_bottle', glass: 'bottle', hint: 'The cheapest bottle', apart: true }],
       icon: '<path d="M7.5 3h9c0 5.5-1.8 8.5-4.5 8.5S7.5 8.5 7.5 3z"/><path d="M12 11.5V20M8.5 20.5h7"/>' },
-    { key: 'coffee', name: 'Coffee', short: 'Coffee', ask: 'a coffee', hint: 'A regular filter coffee', prefix: 'coffee ',
+    { key: 'coffee', name: 'Coffee', short: 'Coffee', ask: 'a coffee', hint: 'A regular filter coffee', fi: 'kahvi', also: 'suodatinkahvi',
       icon: '<path d="M5 10h11v4a4 4 0 0 1-4 4H9a4 4 0 0 1-4-4z"/><path d="M16 11h1.2a2.4 2.4 0 0 1 0 4.8H16"/><path d="M8.5 4v2.5M12.5 4v2.5M4 21h13"/>' },
   ];
+  // Drinks a card adds by name, in one measure or, for a beer, in a beer's
+  // glasses. Each can be chosen for the map and the list like the five; the
+  // first four are beers, which the drink menu sets apart from the rest.
+  const MORE_DRINKS = [
+    { key: 'guinness', name: 'Guinness', short: 'Guinness', ask: 'a Guinness', hint: 'On tap or in a bottle', fi: '', also: 'stout', glasses: [{ key: 'guinness_33cl', glass: '0,33 l' }, { key: 'guinness_40cl', glass: '0,4 l' }, { key: 'guinness', glass: '0,5 l' }] },
+    { key: 'spaten', name: 'Spaten', short: 'Spaten', ask: 'a Spaten', hint: 'On tap or in a bottle', fi: '', also: 'munchen helles', glasses: [{ key: 'spaten_33cl', glass: '0,33 l' }, { key: 'spaten_40cl', glass: '0,4 l' }, { key: 'spaten', glass: '0,5 l' }] },
+    { key: 'pilsner_urquell', name: 'Pilsner Urquell', short: 'Urquell', ask: 'a Pilsner Urquell', hint: 'On tap or in a bottle', fi: '', also: 'tankkiolut', glasses: [{ key: 'pilsner_urquell_33cl', glass: '0,33 l' }, { key: 'pilsner_urquell_40cl', glass: '0,4 l' }, { key: 'pilsner_urquell', glass: '0,5 l' }] },
+    { key: 'paulaner', name: 'Paulaner', short: 'Paulaner', ask: 'a Paulaner', hint: 'On tap or in a bottle', fi: '', also: 'weissbier hefeweizen vehnaolut', glasses: [{ key: 'paulaner_33cl', glass: '0,33 l' }, { key: 'paulaner_40cl', glass: '0,4 l' }, { key: 'paulaner', glass: '0,5 l' }] },
+    { key: 'na_beer', name: 'Non-alcoholic beer', short: 'Non-alc. beer', ask: 'a non-alcoholic beer', hint: 'The cheapest one', measure: '0,33 l', fi: 'alkoholiton olut', also: 'alcohol-free nolla 0%' },
+    { key: 'seltzer', name: 'Hard seltzer', short: 'Seltzer', ask: 'a hard seltzer', hint: 'The cheapest one', measure: '0,33 l', fi: 'seltzeri', also: 'selzer white claw' },
+    { key: 'gin_tonic', name: 'Gin tonic', short: 'Gin tonic', ask: 'a gin tonic', hint: 'With the cheapest gin', measure: '4 cl', fi: 'gintonic', also: 'gt g&t gin and tonic' },
+    { key: 'spritz', name: 'Aperol spritz', short: 'Spritz', ask: 'an Aperol spritz', hint: 'The house one', measure: '', fi: 'spritz', also: 'aperol' },
+    { key: 'sparkling_wine', name: 'Sparkling wine', short: 'Sparkling wine', ask: 'a glass of sparkling wine', hint: 'The cheapest glass', measure: '12 cl', fi: 'kuohuviini', also: 'kuohari skumppa samppanja champagne cava prosecco' },
+    { key: 'shot', name: 'Shot', short: 'Shot', ask: 'a shot', hint: 'The cheapest one', measure: '4 cl', fi: 'shotti', also: 'snapsi paukku' },
+    { key: 'soft_drink', name: 'Soft drink', short: 'Soft drink', ask: 'a soft drink', hint: 'A can or a bottle', measure: '0,33 l', fi: 'limsa', also: 'limu virvoitusjuoma cola kokis' },
+  ];
+  const ALL_DRINKS = [...ITEMS, ...MORE_DRINKS];
+  // Every item a card can hold: its drink, and its glass when the drink comes in more than one.
+  const PRICE_ITEMS = {};
+  const fold = (text) => text.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/\s+/g, ' ').trim();
+  for (const d of ALL_DRINKS) {
+    const keys = (d.glasses || [d]).filter((g) => !g.apart).map((g) => g.key), at = keys.indexOf(d.key);
+    for (const g of d.glasses || [d]) PRICE_ITEMS[g.key] = { drink: d, glass: g.glass || '', hint: g.hint || d.hint };
+    // Where a drink's price is looked for: the glass offered first, then the nearest sizes.
+    d.order = keys.map((key, n) => [key, Math.abs(n - at)]).sort((p, q) => p[1] - q[1]).map(([key]) => key);
+    d.words = [d.name, d.fi, d.also || ''].map(fold);
+  }
+  const ALL_KEYS = Object.keys(PRICE_ITEMS);
   const HAPPY = '_hh';
   const BACKED_KEY = 'terracer-backed'; // what this browser reported or vouched for
   const DRINK_KEY = 'terracer-drink'; // the drink whose price the map and the list show
@@ -2023,6 +2073,19 @@
   // What is being changed on the card: the price being typed (`cell`, an item's
   // key), what has been typed so far ({ key: text }), and a happy hour being set (`plan`).
   let cell = null, typed = {}, plan = null, saving = null, savingTimer = 0, priceError = null, asking = false;
+  // Adding a drink: whether the drinks to pick from are open, what is typed to
+  // search them, the drinks added to the card, and the name this browser
+  // suggested (folded), which the card thanks for. `cellHome` is the row a
+  // price was opened in, which keeps its place when another glass is picked.
+  // A drink not on the list is suggested with what it costs here if the
+  // visitor knows (`suggestText`), and the box folds away once it is sent.
+  let adding = false, findText = '', added = [], suggested = null, cellHome = null;
+  let suggestText = '', suggestError = null, foldTimer = 0;
+  const SUGGEST_THANKS_MS = 1200; // how long the thanks shows before the box folds
+  const SUGGEST_CENTS = [50, 15000]; // what a suggested drink may cost, as the server takes it
+  // A card opens with the five drinks. "Show more" brings out the drinks added
+  // by name and the way to add one.
+  let showAll = false;
   // backed and unconfirmed are keyed 'venue|item', or 'venue|hh' for the happy hour, whose
   // value is its days and hours as text. unconfirmed holds [what was reported, what showed then, when].
   // Until a change replaces what everyone sees, the browser that sent it shows it as if it had.
@@ -2032,7 +2095,7 @@
     unconfirmed = JSON.parse(localStorage.getItem(UNCONFIRMED_KEY)) || {};
     saidClosed = JSON.parse(localStorage.getItem(CLOSED_KEY)) || [];
     const kept = localStorage.getItem(DRINK_KEY);
-    if (ITEMS.some((it) => it.key === kept)) drink = kept;
+    if (ALL_DRINKS.some((d) => d.key === kept)) drink = kept;
   } catch { /* storage off */ }
   const keep = () => {
     try {
@@ -2045,8 +2108,13 @@
   const euros = (cents) => (cents / 100).toFixed(2).replace('.', ',');
   const priceAge = (seconds) => daysBetween(new Date(seconds * 1000), new Date());
   const ago = (days) => (days < 1 ? 'today' : days < 2 ? 'yesterday' : days < 14 ? `${days} days ago` : days < 63 ? `${Math.round(days / 7)} weeks ago` : `${Math.round(days / 30)} months ago`);
-  const drinkOf = (key) => ITEMS.find((it) => key === it.key || key === it.key + HAPPY);
-  const priceName = (key) => `${drinkOf(key).name}${key.endsWith(HAPPY) ? ' at happy hour' : ''}`;
+  const baseKey = (key) => (key.endsWith(HAPPY) ? key.slice(0, -HAPPY.length) : key);
+  const itemOf = (key) => PRICE_ITEMS[baseKey(key)];
+  const drinkOf = (key) => itemOf(key).drink;
+  const priceName = (key) => { const it = itemOf(key); return `${it.drink.name}${it.glass ? ` ${it.glass}` : ''}${key.endsWith(HAPPY) ? ' at happy hour' : ''}`; };
+  const chosenDrink = () => ALL_DRINKS.find((d) => d.key === drink);
+  // A drink found by name that is not the chosen one: on a card it waits behind "Show more".
+  const folded = (d) => MORE_DRINKS.includes(d) && d.key !== drink;
 
   // What this browser shows: its own change while that waits, otherwise what everyone sees.
   const hoursKey = (h) => `${h[0]} ${h[1]} ${h[2]}`;
@@ -2067,6 +2135,17 @@
     if (cut) return { cents: cut[0], was: normal && normal[0] > cut[0] ? normal[0] : null, at: cut[2], happy: true };
     return normal ? { cents: normal[0], was: null, at: normal[2], happy: false } : null;
   }
+  // A drink's price in a slot, in the glass offered first or failing that the
+  // nearest one, with that glass named (`glass`) when it is not the first.
+  // While a happy hour is on, the first glass in that order with a happy hour price wins.
+  function drinkPrice(b, d, j) {
+    const cut = happyOn(b, j) ? d.order.find((key) => seenPrice(b.id, key + HAPPY)) : undefined;
+    for (const key of cut ? [cut] : d.order) {
+      const p = priceAt(b, key, j);
+      if (p) return { ...p, glass: key === d.key ? '' : itemOf(key).glass };
+    }
+    return null;
+  }
 
   const DAY_NAMES = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
   const LONG_DAYS = ['Mondays', 'Tuesdays', 'Wednesdays', 'Thursdays', 'Fridays', 'Saturdays', 'Sundays'];
@@ -2080,49 +2159,85 @@
   const shortHour = (m) => (m % 60 ? `${Math.floor(m / 60)}:${String(m % 60).padStart(2, '0')}` : `${m / 60}`);
   const spanText = (start, end) => `${shortHour(start)}–${shortHour(end)}`;
 
-  // A row carries the chosen drink's price, or failing that the first other one known, with its name.
+  // A row carries the chosen drink's price, or failing that the first of the
+  // five with one, with its name. Another glass than the one offered first is named too.
   function rowPrice(b) {
-    let item = ITEMS.find((it) => it.key === drink), p = priceAt(b, drink, slot);
-    if (!p) for (const it of ITEMS) { p = priceAt(b, it.key, slot); if (p) { item = it; break; } }
+    const mine = chosenDrink();
+    let d = mine, p = drinkPrice(b, d, slot);
+    if (!p) for (const it of ITEMS) { p = drinkPrice(b, it, slot); if (p) { d = it; break; } }
     if (!p) return '';
-    const name = item.key === drink ? '' : item.prefix, was = p.was === null ? '' : `<s>${euros(p.was)}</s> `;
+    const name = `${d === mine ? '' : `${d.name} `}${p.glass ? `${p.glass} ` : ''}`, was = p.was === null ? '' : `<s>${euros(p.was)}</s> `;
     return `${name}${was}<b${priceAge(p.at) > OLD_PRICE_DAYS ? ' class="old"' : ''}>${euros(p.cents)} €</b>`;
   }
 
   // On a phone the picked row opens up: a line under its happy hour's frame
-  // says when that is, and every price is listed with the way in to change them.
-  // The prices take as many lines as the row's width asks for.
+  // says when that is, and the prices follow, one per drink by the same rule
+  // as the row's: the chosen drink first when it is one found by name, then
+  // the five. They take as many lines as the row's width asks for, up to
+  // three, and "+2 more" says what did not fit. The button opens the card.
   const measure = document.createElement('canvas').getContext('2d');
   const MORE_FONT = '800 12.5px Nunito, system-ui', MORE_LINES = 3;
+  const MORE_ROOM = 20 + 32 + 8 + 20; // the closed list's card and the row inset it, then the gap and the button's own padding
   let pickedKey = '', pickedInfo = null;
+  // Words into at most `most` lines no wider than `room`; the last keeps what is left.
+  function wrapWords(text, room, most) {
+    const lines = [''];
+    for (const word of text.split(' ')) {
+      const line = lines[lines.length - 1], next = line ? `${line} ${word}` : word;
+      if (line && measure.measureText(next).width > room && lines.length < most) lines.push(word);
+      else lines[lines.length - 1] = next;
+    }
+    return lines;
+  }
   function picked() {
     const key = `${selected.id} ${slot} ${doy} ${drink} ${pricesVersion} ${W}`;
     if (key === pickedKey) return pickedInfo;
-    const b = selected, today = happyToday(b);
+    const b = selected, today = happyToday(b), mine = chosenDrink();
     // The line starts under the frame's left edge, and gives way to the left where it would not fit.
     const under = today
       ? `<div class="under"><i style="flex-basis:${clamp((today[0] - SLOTS[0]) / 30 / N, 0, 1) * 100}%"></i><b>${happyOn(b, slot) ? `Happy hour until ${fmt(today[1])}` : `Happy hour ${spanText(today[0], today[1])}`}</b></div>`
       : '';
     measure.font = MORE_FONT;
-    const room = W - 20 - 32 - 60, gap = measure.measureText(' · ').width; // inside the closed list's card, beside the button
-    const lines = [[]];
-    let used = 0;
-    for (const it of ITEMS) {
-      const p = priceAt(b, it.key, slot);
+    const items = [];
+    for (const d of MORE_DRINKS.includes(mine) ? [mine, ...ITEMS] : ITEMS) {
+      const p = drinkPrice(b, d, slot);
       if (!p) continue;
-      const was = p.was === null ? '' : `${euros(p.was)} `;
-      const width = measure.measureText(`${it.short} ${was}${euros(p.cents)}`).width;
-      if (lines[lines.length - 1].length && used + gap + width > room && lines.length < MORE_LINES) { lines.push([]); used = 0; }
-      used += (lines[lines.length - 1].length ? gap : 0) + width;
-      lines[lines.length - 1].push(`${it.short} ${was && `<s>${was.trim()}</s> `}<b>${euros(p.cents)}</b>`);
+      const label = `${d.short}${p.glass ? ` ${p.glass}` : ''}`, was = p.was === null ? '' : euros(p.was);
+      items.push({ text: `${label} ${was && `${was} `}${euros(p.cents)}`, html: `${label} ${was && `<s>${was}</s> `}<b>${euros(p.cents)}</b>` });
     }
-    const n = lines.length;
-    const prices = lines[0].length
-      ? `<div class="more"${n > 1 ? ` style="height:${ROW_LINE * n}px;line-height:${ROW_LINE}px"` : ''}><span>${lines.map((line) => line.join(' · ')).join('<br>')}</span><button class="edit">Edit</button></div>`
+    let html, n;
+    if (items.length) {
+      const room = W - MORE_ROOM - measure.measureText('Show more').width, gap = measure.measureText(' · ').width;
+      const width = (texts) => measure.measureText(texts.join(' · ')).width;
+      const lines = [[]];
+      let placed = 0;
+      for (const it of items) {
+        const line = lines[lines.length - 1];
+        if (line.length && width([...line, it.text]) > room) {
+          if (lines.length === MORE_LINES) break;
+          lines.push([]);
+        }
+        lines[lines.length - 1].push(it.text);
+        placed++;
+      }
+      // What did not fit is counted at the end of the last line, which gives up prices until the count fits.
+      const last = lines[lines.length - 1];
+      while (placed < items.length && last.length > 1 && width(last) + gap + measure.measureText(`+${items.length - placed} more`).width > room) { last.pop(); placed--; }
+      const rows = [];
+      let k = 0;
+      for (const line of lines) rows.push(items.slice(k, k += line.length).map((it) => it.html).join(' · '));
+      if (placed < items.length) rows[rows.length - 1] += ` · +${items.length - placed} more`;
+      n = lines.length;
+      html = `<div class="more"${n > 1 ? ` style="height:${ROW_LINE * n}px;line-height:${ROW_LINE}px"` : ''}><span>${rows.join('<br>')}</span><button class="edit">Show more</button></div>`;
+    } else {
       // No price at all: ask for the chosen drink's, and the button goes straight to typing it.
-      : `<div class="more ask"><span>Know what ${ITEMS.find((it) => it.key === drink).ask} costs here?</span><button class="edit">Add price</button></div>`;
+      const room = W - MORE_ROOM - measure.measureText('Add price').width;
+      const lines = wrapWords(`Know what ${mine.ask} costs here?`, room, 2);
+      n = lines.length;
+      html = `<div class="more ask"${n > 1 ? ` style="height:${ROW_LINE * n}px;line-height:${ROW_LINE}px"` : ''}><span>${lines.join('<br>')}</span><button class="edit">Add price</button></div>`;
+    }
     pickedKey = key;
-    pickedInfo = { html: under + prices, more: (under ? ROW_CAPTION : 0) + (n > 1 ? 8 + ROW_LINE * n : ROW_MORE) };
+    pickedInfo = { html: under + html, more: (under ? ROW_CAPTION : 0) + (n > 1 ? 8 + ROW_LINE * n : ROW_MORE) };
     return pickedInfo;
   }
 
@@ -2213,7 +2328,50 @@
     }
     return `<div class="strip">${html}</div>`;
   };
-  const shownKeys = (has) => ITEMS.flatMap((it) => (has ? [it.key, it.key + HAPPY] : [it.key]));
+  // A drink's rows on the card: one for each glass with a price, or being
+  // typed, or else one for the glass offered first. A drink found by name has
+  // a row once it has a price or was added, and only under "Show more" unless
+  // it is being typed. The chosen drink is always on view, like the five.
+  function rowKeys(d, two) {
+    const extra = folded(d);
+    const using = (key) => (two ? [key, key + HAPPY] : [key]).some((k) => (seenPrice(priceBar.id, k) && (!extra || showAll)) || typed[k] !== undefined || cell === k);
+    const keys = (d.glasses || [d]).map((g) => g.key).filter(using);
+    if (keys.length) return keys;
+    return !extra || (showAll && added.includes(d.key)) ? [d.key] : [];
+  }
+  const cardTwo = () => { const h = seenHappy(priceBar.id); return (!!h && h[0] > 0) || !!plan; };
+  // Under the price being typed, the sizes it can be for (glasses, and a bottle for wine), its own picked.
+  const glassHtml = (d, key) => `<div class="glass-ask"><span>Size</span><div class="chips" role="group" aria-label="Size">${d.glasses.map((g) => `<button data-glass="${g.key}" class="${g.key === key ? 'on' : ''}" aria-pressed="${g.key === key}">${g.glass}</button>`).join('')}</div></div>`;
+  const SEARCH = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" aria-hidden="true"><circle cx="10.5" cy="10.5" r="6"/><path d="M15 15l5 5"/></svg>';
+  const CHEVRON = '<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 6l4 4 4-4"/></svg>';
+  const PLUS = '<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" aria-hidden="true"><path d="M8 2.5v11M2.5 8h11"/></svg>';
+  // The prices on view, with their happy hour prices while the card has a
+  // column for them: what "Still right" vouches for and "Last checked" dates.
+  const viewKeys = (two) => ALL_DRINKS.flatMap((d) => rowKeys(d, two)).flatMap((key) => (two ? [key, key + HAPPY] : [key]));
+  // The drinks to pick from: with nothing typed, those not on the card yet;
+  // otherwise every drink whose English or Finnish name starts a word with it.
+  function foundDrinks() {
+    const q = fold(findText);
+    if (!q) return MORE_DRINKS.filter((d) => !rowKeys(d, cardTwo()).length);
+    return ALL_DRINKS.filter((d) => d.words.some((w) => w.startsWith(q) || w.includes(` ${q}`)));
+  }
+  function foundHtml() {
+    const hits = foundDrinks();
+    if (hits.length) return `<div class="drink-chips">${hits.map((d) => `<button data-find="${d.key}">${d.name}</button>`).join('')}</div>`;
+    if (!findText.trim()) return '';
+    if (suggested === fold(findText)) return '<div class="nomatch"><span>Thanks for the tip</span></div>';
+    const lead = suggestError ? `<div class="suggest-lead error">${esc(suggestError)}</div>`
+      : '<div class="suggest-lead">Not on the list. Suggest it, and say what it costs here if you know.</div>';
+    return `<div class="suggest">${lead}<div class="suggest-row"><span aria-hidden="true">Price here<br>(optional)</span>`
+      + `<input inputmode="decimal" autocomplete="off" enterkeyhint="send" placeholder="0,00" aria-label="What it costs here in euros, if you know" value="${esc(suggestText).replace(/"/g, '&quot;')}">`
+      + '<button data-act="suggest">Suggest it</button></div></div>';
+  }
+  // Under the prices, a button opens the drinks to add. Tapping one adds its
+  // row and opens its price, so the usual drinks take no typing at all.
+  const addHtml = () => (!adding ? `<button class="add-drink" data-act="add">${PLUS}Add a drink</button>`
+    : `<div class="picker"><div class="picker-head"><span>Add a drink</span><button class="small" data-act="close-add">Close</button></div>`
+      + `<div class="found-list">${foundHtml()}</div>`
+      + `<label class="find">${SEARCH}<input type="text" enterkeyhint="search" autocomplete="off" spellcheck="false" placeholder="Search" aria-label="Search drinks by name" value="${esc(findText).replace(/"/g, '&quot;')}"></label></div>`);
   function renderPrices() {
     const b = priceBar, id = b.id, hours = seenHappy(id), has = !!hours && hours[0] > 0, two = has || !!plan;
     priceHead.textContent = b.n;
@@ -2238,13 +2396,35 @@
       const look = typed[key] !== undefined ? ' typed' : priceAge(entry[2]) > OLD_PRICE_DAYS ? ' old' : '';
       return `<button class="cell${look}" data-cell="${key}" aria-label="${priceName(key)}, ${esc(text)} euros. Change">${esc(text)}</button>`;
     };
-    const table = `<div class="grid${two ? '' : ' one'}">${two ? '<div></div><div class="th">Normal</div><div class="th">Happy hour</div>' : ''}`
-      + ITEMS.map((it) => `<div class="name">${it.name}</div>${priceCell(it.key)}${two ? priceCell(it.key + HAPPY) : ''}`).join('') + '</div>';
-    const seen = shownKeys(has).map((key) => [key, seenPrice(id, key)]).filter(([, entry]) => entry);
+    let rows = '', extras = '';
+    for (const d of ALL_DRINKS) {
+      // The price being typed stays in the row it was opened in when another glass is picked.
+      let keys = rowKeys(d, two);
+      const open = cell === null ? null : baseKey(cell);
+      if (open !== cellHome && keys.includes(open) && keys.includes(cellHome)) {
+        keys = keys.filter((k) => k !== open);
+        keys.splice(keys.indexOf(cellHome), 0, open);
+      }
+      for (const key of keys) {
+        const glass = itemOf(key).glass || d.measure || '';
+        const row = `<div class="name">${d.name}${glass ? ` <small>${glass}</small>` : ''}</div>${priceCell(key)}${two ? priceCell(key + HAPPY) : ''}`
+          + (d.glasses && cell !== null && baseKey(cell) === key ? glassHtml(d, key) : '');
+        if (folded(d)) extras += row; else rows += row;
+      }
+    }
+    const grid = (body, head) => `<div class="grid${two ? '' : ' one'}${head ? '' : ' more-drinks'}">${head && two ? '<div></div><div class="th">Normal</div><div class="th">Happy hour</div>' : ''}${body}</div>`;
+    const seen = viewKeys(two).map((key) => [key, seenPrice(id, key)]).filter(([, entry]) => entry);
     const under = priceError ? `<div class="price-error">${esc(priceError)}</div>`
-      : cell ? `<div class="hint">${priceName(cell)}: ${drinkOf(cell).hint.replace(/^./, (c) => c.toLowerCase())}</div>`
+      : cell ? `<div class="hint">${priceName(cell)}: ${itemOf(cell).hint.replace(/^./, (c) => c.toLowerCase())}</div>`
       : `<div class="hint">${seen.length ? 'Tap a price to change it.' : 'Tap + to add a price.'}</div>`;
-    priceList.innerHTML = happy + table + under;
+    // "Show more" brings out the drinks added by name under the five, the hint under them, then the way to add one.
+    // The toggle stays last, so "Show less" sits at the bottom of what it opened.
+    const toggle = plan ? '' : `<button class="show-all" data-act="show-all" aria-expanded="${showAll}">${showAll ? 'Show less' : 'Show more'}${CHEVRON}</button>`;
+    // Rebuilding the card keeps someone typing a drink's name, or its price, where they were.
+    const active = document.activeElement;
+    const typing = active && priceList.contains(active) ? (active.closest('.find') ? '.find input' : active.closest('.suggest-row') ? '.suggest-row input' : null) : null;
+    priceList.innerHTML = happy + grid(rows, true) + (extras ? grid(extras, false) : '') + under + (showAll && !plan ? addHtml() : '') + toggle;
+    if (typing) { const input = priceList.querySelector(typing); if (input) { input.focus(); input.setSelectionRange(input.value.length, input.value.length); } }
 
     let foot = '';
     if (changing()) {
@@ -2262,15 +2442,22 @@
     priceFoot.innerHTML = foot;
     placeSlider();
   }
-  // quiet: the card followed the selection, nobody asked for it.
-  function openPrices(b, quiet) {
+  // quiet: the card followed the selection, nobody asked for it. all: it opens with "Show more" open.
+  function openPrices(b, quiet, all = false) {
     priceBar = b;
     cancelChanges(false);
+    showAll = all;
     pricePanel.hidden = false;
     markCard();
     priceList.scrollTop = 0;
     renderPrices();
     if (!quiet) log('prices', { venue: b.id, name: b.n });
+  }
+  // The picked row's button: "Show more" opens the card with every price on
+  // view, and "Add price" opens it ready to type the chosen drink's.
+  function showPrices(b, ask) {
+    openPrices(b, false, !ask);
+    if (ask) openCell(drink);
   }
   function closePrices() {
     cancelChanges(false);
@@ -2288,28 +2475,112 @@
   }
   function cancelChanges(show = true) {
     clearTimeout(savingTimer);
-    cell = plan = saving = priceError = null;
+    clearTimeout(foldTimer);
+    cell = plan = saving = priceError = suggested = suggestError = null;
     typed = {};
+    findText = suggestText = '';
+    added = [];
+    adding = false;
     asking = false;
     if (show) { renderPrices(); syncCard(); }
   }
-  const focusCell = () => { const input = priceList.querySelector('input'); if (input) { input.focus(); input.select(); } };
-  // Leaving a price as it was, or empty, changes nothing.
+  const focusCell = () => { const input = priceList.querySelector('.cell-form input'); if (input) { input.focus(); input.select(); } };
+  // Leaving a price as it was, or empty, changes nothing. A drink added by
+  // name and left without a price goes away again.
   function closeCell() {
     if (cell === null) return;
-    const text = (typed[cell] || '').trim(), entry = seenPrice(priceBar.id, cell);
+    const text = (typed[cell] || '').trim(), entry = seenPrice(priceBar.id, cell), d = drinkOf(cell);
     if (!text || (entry && text === euros(entry[0]))) delete typed[cell];
     cell = null;
+    const keys = (d.glasses || [d]).flatMap((g) => [g.key, g.key + HAPPY]);
+    if (added.includes(d.key) && !keys.some((k) => seenPrice(priceBar.id, k) || typed[k] !== undefined)) added = added.filter((k) => k !== d.key);
   }
   function openCell(key) {
     closeCell();
     const entry = seenPrice(priceBar.id, key);
     cell = key;
+    cellHome = baseKey(key);
     typed[key] ??= entry ? euros(entry[0]) : '';
     priceError = null;
     asking = false;
     renderPrices();
     focusCell();
+  }
+  // Picking another glass while typing moves what was typed to that glass. A
+  // price left as it was stays with its own glass, and the field shows the new
+  // glass's price. A price typed for that glass before trades places with it, so neither is lost.
+  function pickGlass(key) {
+    const from = cell, to = from.endsWith(HAPPY) ? key + HAPPY : key;
+    if (to === from) return;
+    const id = priceBar.id;
+    const change = (k) => { const text = (typed[k] || '').trim(), entry = seenPrice(id, k); return text && !(entry && text === euros(entry[0])) ? text : null; };
+    const moving = change(from), there = change(to), own = seenPrice(id, to);
+    delete typed[from];
+    if (moving && there) typed[from] = there;
+    typed[to] = moving ?? there ?? (own ? euros(own[0]) : '');
+    cell = to;
+    priceError = null;
+    renderPrices();
+    focusCell();
+  }
+  // A drink picked gets its row, with the price open for typing: for a drink
+  // with glasses, the glass offered first unless only others have a row.
+  function addDrink(key) {
+    const d = PRICE_ITEMS[key].drink;
+    closeCell();
+    if (MORE_DRINKS.includes(d) && !added.includes(key)) added.push(key);
+    adding = false;
+    findText = '';
+    suggested = null;
+    const keys = rowKeys(d, cardTwo());
+    openCell(keys.includes(d.key) ? d.key : keys[0]);
+  }
+  // A drink that is not on the list goes to the server by name, with what it
+  // costs here if that was typed. Only a thank-you shows, and then the box
+  // folds back into its button.
+  function suggestDrink() {
+    const name = Array.from(findText.replace(/\s+/g, ' ').trim()).slice(0, 60).join(''); // 60 characters, as the server counts them
+    if (!name) return;
+    const text = suggestText.trim(), found = priceList.querySelector('.found-list');
+    let cents = null;
+    if (text) {
+      cents = Math.round(parseFloat(text.replace(',', '.').replace(/[^\d.]/g, '')) * 100);
+      if (!(cents >= SUGGEST_CENTS[0] && cents <= SUGGEST_CENTS[1])) {
+        suggestError = `Enter a price between ${euros(SUGGEST_CENTS[0])} and ${SUGGEST_CENTS[1] / 100} euros`;
+        found.innerHTML = foundHtml();
+        const input = found.querySelector('.suggest-row input');
+        input.focus();
+        input.select();
+        return;
+      }
+    }
+    toServer('terracer_suggest', cents === null ? { venue: priceBar.id, name } : { venue: priceBar.id, name, cents });
+    if (priceList.contains(document.activeElement)) document.activeElement.blur(); // a phone's keyboard goes down
+    suggested = fold(findText);
+    suggestText = '';
+    suggestError = null;
+    found.innerHTML = foundHtml();
+    clearTimeout(foldTimer);
+    foldTimer = setTimeout(foldPicker, SUGGEST_THANKS_MS);
+  }
+  // The box shrinks to the size of the "Add a drink" button as it fades, and
+  // the button takes its place. Nothing folds once the visitor has moved on.
+  const ADD_DRINK_H = () => (wide ? 34 : 40); // .add-drink in terracer.css
+  function foldPicker() {
+    const picker = priceList.querySelector('.picker');
+    if (!adding || !picker || suggested === null || suggested !== fold(findText)) return;
+    const done = () => {
+      adding = false;
+      findText = '';
+      suggested = null;
+      renderPrices();
+      const button = priceList.querySelector('.add-drink');
+      if (button && !still) button.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 160, easing: 'ease-out' });
+    };
+    if (still) { done(); return; }
+    picker.style.overflow = 'hidden';
+    picker.animate([{ height: `${picker.offsetHeight}px`, opacity: 1 }, { height: `${ADD_DRINK_H()}px`, opacity: 0 }],
+      { duration: 280, easing: 'cubic-bezier(.4, 0, .2, 1)', fill: 'forwards' }).finished.then(done, () => {});
   }
   function send(message) {
     saving = message;
@@ -2353,10 +2624,11 @@
     if (now && now[0] === 0) { renderPrices(); return; }
     send({ venue: priceBar.id, prices: {}, happy: [0, 0, 0] });
   }
-  // Vouches for what everyone sees on the card. This browser's own waiting changes are not part of that.
+  // Vouches for what everyone sees on the card, as far as it is on view. This
+  // browser's own waiting changes are not part of that.
   function vouchForAll() {
     const id = priceBar.id, hours = HAPPY_HOURS[id], shown = seenHappy(id), prices = {};
-    for (const key of shownKeys(!!shown && shown[0] > 0)) {
+    for (const key of viewKeys(!!shown && shown[0] > 0)) {
       const entry = (PRICES[id] || {})[key];
       if (entry && seenPrice(id, key) === entry) prices[key] = entry[0];
     }
@@ -2378,6 +2650,21 @@
     if (!button || button.disabled || !priceBar || !pricePanel.contains(button)) return;
     const d = button.dataset;
     if (d.cell) { openCell(d.cell); return; }
+    if (d.glass) { pickGlass(d.glass); return; }
+    if (d.find) { addDrink(d.find); return; }
+    if (d.act === 'suggest') { suggestDrink(); return; }
+    if (d.act === 'show-all') { closeCell(); showAll = !showAll; adding = false; renderPrices(); return; }
+    if (d.act === 'add' || d.act === 'close-add') {
+      closeCell();
+      clearTimeout(foldTimer);
+      adding = d.act === 'add';
+      findText = suggestText = '';
+      suggested = suggestError = null;
+      renderPrices();
+      const picker = priceList.querySelector('.picker');
+      if (picker) picker.scrollIntoView({ block: 'nearest' }); // it opens at the foot of the card
+      return;
+    }
     if (d.days) plan.days = +d.days;
     else if (d.day) plan.days ^= 1 << +d.day;
     else if (d.hours) [plan.start, plan.end] = d.hours.split(' ').map(Number);
@@ -2401,7 +2688,33 @@
     priceError = null;
     renderPrices();
   });
-  priceList.addEventListener('input', (e) => { if (cell !== null) typed[cell] = e.target.value; });
+  priceList.addEventListener('input', (e) => {
+    if (e.target.closest('.find')) {
+      findText = e.target.value;
+      const found = priceList.querySelector('.found-list');
+      found.innerHTML = foundHtml();
+      found.scrollIntoView({ block: 'nearest' }); // what turns up can be below the card's fold
+    } else if (e.target.closest('.suggest-row')) {
+      suggestText = e.target.value;
+      if (suggestError) {
+        suggestError = null;
+        const lead = priceList.querySelector('.suggest-lead');
+        lead.className = 'suggest-lead';
+        lead.textContent = 'Not on the list. Suggest it, and say what it costs here if you know.';
+      }
+    } else if (cell !== null) typed[cell] = e.target.value;
+  });
+  // A glass picked while typing leaves the field, and a phone's keyboard, where they are.
+  priceList.addEventListener('mousedown', (e) => { if (e.target.closest('[data-glass]')) e.preventDefault(); });
+  // Enter in the search adds the first drink found, and in a suggested drink's price sends it.
+  priceList.addEventListener('keydown', (e) => {
+    if (e.key !== 'Enter') return;
+    if (e.target.closest('.suggest-row')) { e.preventDefault(); suggestDrink(); return; }
+    if (!e.target.closest('.find')) return;
+    e.preventDefault();
+    const hits = foundDrinks();
+    if (findText.trim() && hits.length) addDrink(hits[0].key);
+  });
   priceList.addEventListener('submit', (e) => { e.preventDefault(); saveChanges(); });
 
   // The slider for other hours: press or drag along it, or use the arrow keys on a knob.
@@ -2476,24 +2789,34 @@
 
   // --- The drink whose price shows ---------------------------------------------
   // A round button with the drink's icon. A phone unfolds it into a row of the
-  // drinks' icons and names the one picked for a moment, since icons carry no
-  // names. A wide window opens the same buttons as a menu with the names.
+  // five drinks' icons and names the one picked for a moment, since icons
+  // carry no names; a sixth button lists the drinks found by name, the four
+  // beers first. A wide window opens a menu with the five and their names,
+  // then the rest under a line. A drink without an icon is named on the button itself.
   const drinkIcon = (it) => `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">${it.icon}</svg>`;
   const TICK = '<svg class="tick" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M3 8.5l3.2 3.2L13 4.8"/></svg>';
+  const DOTS = '<svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><circle cx="5.5" cy="12" r="1.6"/><circle cx="12" cy="12" r="1.6"/><circle cx="18.5" cy="12" r="1.6"/></svg>';
+  const BEERS = 4; // the first of MORE_DRINKS are beers by brand
   const DRINK_NOTE_MS = 1800;
+  let namesOpen = false;
   function renderDrinks() {
-    const now = ITEMS.find((it) => it.key === drink);
-    drinkButton.innerHTML = drinkIcon(now);
+    const now = chosenDrink(), named = MORE_DRINKS.includes(now);
+    drinkButton.innerHTML = named ? `<span>${now.short}</span>` : drinkIcon(now);
+    drinkButton.classList.toggle('named', named);
     drinkButton.setAttribute('aria-label', `Price to show, now ${now.name}`);
-    drinkMenu.innerHTML = '<div class="drink-title">Price to show</div>' + ITEMS.map((it) => (it.key === drink
-      ? `<button class="on" data-drink="${it.key}" aria-label="${it.name}" aria-pressed="true">${drinkIcon(it)}<span>${it.name}</span>${TICK}</button>`
-      : `<button data-drink="${it.key}" aria-label="${it.name}" aria-pressed="false">${drinkIcon(it)}<span>${it.name}</span></button>`)).join('');
+    const choice = (d) => `<button class="${d.key === drink ? 'on' : ''}${d.icon ? '' : ' by-name'}" data-drink="${d.key}" aria-label="${d.name}" aria-pressed="${d.key === drink}">${d.icon ? drinkIcon(d) : ''}<span>${d.name}</span>${d.key === drink ? TICK : ''}</button>`;
+    drinkMenu.innerHTML = '<div class="drink-title">Price to show</div>' + ITEMS.map(choice).join('')
+      + `<button class="drink-more${named ? ' on' : ''}" data-act="names" aria-label="More drinks" aria-expanded="${namesOpen}">${DOTS}</button>`
+      + `<div class="drink-names${namesOpen ? ' open' : ''}">${MORE_DRINKS.slice(0, BEERS).map(choice).join('')}<hr>${MORE_DRINKS.slice(BEERS).map(choice).join('')}</div>`;
   }
   function openDrinks(open) {
     drinkMenu.hidden = !open;
     drinks.classList.toggle('open', open);
     drinkButton.setAttribute('aria-expanded', open);
     if (open) drinkNote.hidden = true;
+    // The names start folded on a phone, unless the drink shown is one of them.
+    namesOpen = open && MORE_DRINKS.includes(chosenDrink());
+    renderDrinks();
   }
   function setDrink(key) {
     openDrinks(false);
@@ -2504,15 +2827,22 @@
       renderDrinks();
       renderList();
       requestFrame();
+      if (priceBar && !changing() && !saving) renderPrices(); // the chosen drink has a row on the card
     }
-    if (wide) return;
-    drinkNote.textContent = ITEMS.find((it) => it.key === key).name;
+    // The button names a drink found by name itself; an icon needs the note.
+    if (wide || MORE_DRINKS.includes(chosenDrink())) { drinkNote.hidden = true; return; }
+    drinkNote.textContent = chosenDrink().name;
     drinkNote.hidden = false;
     clearTimeout(drinkNoteTimer);
     drinkNoteTimer = setTimeout(() => { drinkNote.hidden = true; }, DRINK_NOTE_MS);
   }
   drinkButton.addEventListener('click', () => openDrinks(drinkMenu.hidden));
   drinkMenu.addEventListener('click', (e) => {
+    if (e.target.closest('[data-act="names"]')) {
+      namesOpen = !namesOpen;
+      renderDrinks();
+      return;
+    }
     const button = e.target.closest('[data-drink]');
     if (button) setDrink(button.dataset.drink);
   });

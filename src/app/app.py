@@ -14,6 +14,7 @@ import os
 import secrets
 import sys
 import tempfile
+import threading
 from pathlib import Path
 
 import asyncio
@@ -115,8 +116,23 @@ async def _recent_sunshine() -> dict[str, str]:
 STORE = store.open_store()
 VENUES = {bar["id"] for bar in D.build_payload()["bars"]}
 LIMITS = prices.Limits()
+SUGGEST_LIMITS = prices.Limits(per_visit=prices.SUGGEST_PER_VISIT, per_window=prices.SUGGEST_PER_WINDOW)
 BOOK = prices.PriceBook(STORE, VENUES, limits=LIMITS)
 HOURS = prices.HappyHourBook(STORE, VENUES, limits=LIMITS)
+DAY_S = 86400
+
+
+def _forget_old_suggestions() -> None:
+    """Suggested drinks nobody has dealt with go after a while: now, and once a day."""
+    while True:
+        try:
+            prices.forget_suggestions(STORE, time.time())
+        except Exception as error:
+            print(f"Could not delete old drink suggestions: {error}", file=sys.stderr)
+        time.sleep(DAY_S)
+
+
+threading.Thread(target=_forget_old_suggestions, name="forget-suggestions", daemon=True).start()
 
 
 def server(input, output, session):
@@ -183,6 +199,22 @@ def server(input, output, session):
             print(f"Could not save a closure report: {error}", file=sys.stderr)
 
     @reactive.effect
+    @reactive.event(input.terracer_suggest)
+    async def save_suggestion():
+        """A visitor names a drink the card does not list, and may say what it costs: {venue, name, cents}."""
+        sent = input.terracer_suggest()
+        sent = sent if isinstance(sent, dict) else {}
+        try:
+            await asyncio.to_thread(
+                prices.suggest_drink, STORE, VENUES, SUGGEST_LIMITS, sent.get("venue"), sent.get("name"), visit, time.time(), sent.get("cents")
+            )
+            await log([usage.row(visit, "suggest", {"venue": sent["venue"], "priced": sent.get("cents") is not None}, time.time())])
+        except prices.Rejected:
+            pass
+        except Exception as error:
+            print(f"Could not save a suggested drink: {error}", file=sys.stderr)
+
+    @reactive.effect
     @reactive.event(input.terracer_events)
     async def save_events():
         await log(usage.clean(input.terracer_events(), visit, started, time.time(), usage.MAX_PER_VISIT - logged))
@@ -190,6 +222,7 @@ def server(input, output, session):
     async def ended():
         BOOK.forget(visit)
         HOURS.forget(visit)
+        SUGGEST_LIMITS.forget(visit)
         now = time.time()
         await log([usage.row(visit, "end", {"seconds": round(now - started)}, now)], last=True)
 

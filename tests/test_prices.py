@@ -115,10 +115,86 @@ def test_long_drink_and_cider_are_priced_apart(tmp_path):
     assert book.submit("a", "cider", 850, "v1")[0] == "report"
     assert book.snapshot()["a"]["long_drink"][0] == 900
     assert book.snapshot()["a"]["cider"][0] == 850
-    assert list(prices.ITEMS) == ["beer", "long_drink", "cider", "wine", "coffee"]
     page = (APP / "www" / "terracer.js").read_text()
-    for item in prices.ITEMS:  # the page offers the same drinks as the server takes
+    for item in prices.ITEMS:  # the page offers the same drinks and glasses as the server takes
         assert f"key: '{item}'" in page
+
+
+def test_each_glass_is_priced_apart(tmp_path):
+    book, _ = _book(tmp_path)
+    assert book.submit("a", "beer", 840, "v1")[0] == "report"
+    assert book.submit("a", "beer_40cl", 720, "v1")[0] == "report"  # a second glass is a first report, not a change
+    assert book.submit("a", "wine_16cl", 1150, "v1")[0] == "report"
+    assert book.submit("a", "wine_bottle", 4500, "v1")[0] == "report"  # a bottle is dearer than any glass
+    assert book.submit("a", "guinness_40cl", 890, "v1")[0] == "report"  # a beer by brand has a beer's glasses
+    assert {item: entry[0] for item, entry in book.snapshot()["a"].items()} == {
+        "beer": 840, "beer_40cl": 720, "wine_16cl": 1150, "wine_bottle": 4500, "guinness_40cl": 890}
+    with pytest.raises(prices.Rejected):
+        book.submit("a", "wine", 4500, "v1")
+    # The five keep their keys. The card asked for a long drink or a cider without
+    # a size before, and the prices kept under those keys are taken as 0,33 l.
+    assert {"beer", "long_drink", "cider", "wine", "coffee"} <= set(prices.ITEMS)
+    for item, (low, high) in prices.PRICED.items():
+        assert 50 <= low < high <= 15000, item  # inside the cents check in supabase/migrations
+
+
+def test_a_drink_found_by_name_is_priced_like_the_rest(tmp_path):
+    book, hours = _books(tmp_path)[:2]
+    reply, _ = prices.take(book, hours, {"venue": "a", "prices": {"spritz": 1150, "spritz_hh": 900, "shot": 99}}, "v1")
+    assert reply["prices"]["spritz"][0] == 1150 and reply["prices"]["spritz_hh"][0] == 900
+    assert "shot" in reply["errors"]
+    with pytest.raises(prices.Rejected):
+        book.submit("a", "frozen_margarita", 1200, "v1")
+
+
+def test_a_suggested_drink_is_kept_and_never_shown(tmp_path):
+    book, _, db = _books(tmp_path)
+    limits = prices.Limits(Clock(), prices.SUGGEST_PER_VISIT, prices.SUGGEST_PER_WINDOW)
+    prices.suggest_drink(db, {"a", "b"}, limits, "a", "  Frozen   margarita ", "v1", 1_800_000_000)
+    prices.suggest_drink(db, {"a", "b"}, limits, "b", "Mojito", "v2", 1_800_000_000, 1250)  # with what it costs there
+    prices.suggest_drink(db, {"a", "b"}, limits, "b", "Pi\ud83cña colada", "v3", 1_800_000_000)  # half an emoji goes
+    rows = db._db.execute("select venue_id, name, cents, visit, created_at from drink_suggestions order by id").fetchall()
+    assert rows == [("a", "Frozen margarita", None, "v1", "2027-01-15T08:00:00+00:00"), ("b", "Mojito", 1250, "v2", "2027-01-15T08:00:00+00:00"),
+                    ("b", "Piña colada", None, "v3", "2027-01-15T08:00:00+00:00")]
+    assert book.snapshot() == {}
+    bad = (("nowhere", "Mojito", None), ("a", "", None), ("a", "   ", None), ("a", None, None), ("a", "x" * 61, None), (["a"], "Mojito", None),
+           ("a", "\ud83c", None), ("a", "Mojito", 49), ("a", "Mojito", 15001), ("a", "Mojito", 12.5), ("a", "Mojito", "12"), ("a", "Mojito", True))
+    for venue, name, cents in bad:
+        with pytest.raises(prices.Rejected):
+            prices.suggest_drink(db, {"a", "b"}, limits, venue, name, "v4", 1_800_000_000, cents)
+    with pytest.raises(prices.Rejected, match="between 0,50 and 150 euros"):
+        prices.suggest_drink(db, {"a", "b"}, limits, "a", "Mojito", "v4", 1_800_000_000, 20000)
+    # Suggestions have limits of their own, and never use up what prices may send.
+    for n in range(prices.SUGGEST_PER_VISIT):
+        prices.suggest_drink(db, {"a", "b"}, limits, "b", "Mojito", "v5", 1_800_000_000)
+    with pytest.raises(prices.Rejected):
+        prices.suggest_drink(db, {"a", "b"}, limits, "b", "Mojito", "v5", 1_800_000_000)
+    assert book.submit("a", "beer", 700, "v5")[0] == "report"
+
+
+def test_old_suggestions_are_forgotten(tmp_path):
+    _, _, db = _books(tmp_path)
+    limits, day = prices.Limits(Clock()), 86400
+    now = 1_800_000_000
+    for age in (prices.SUGGEST_KEEP_DAYS + 1, prices.SUGGEST_KEEP_DAYS - 1, 0):
+        prices.suggest_drink(db, {"a"}, limits, "a", f"Drink {age}", f"v{age}", now - age * day)
+    prices.forget_suggestions(db, now)
+    names = [row[0] for row in db._db.execute("select name from drink_suggestions order by id")]
+    assert names == [f"Drink {prices.SUGGEST_KEEP_DAYS - 1}", "Drink 0"]
+
+
+def test_a_suggested_drink_needs_an_admin(tmp_path):
+    """However many visitors name a drink, it is never priced or shown. Only a
+    drink added to ITEMS by hand can be: that is the admin's greenlight."""
+    book, hours, db = _books(tmp_path)
+    for n in range(5):
+        prices.suggest_drink(db, {"a", "b"}, book.limits, "a", "Mojito", f"v{n}", 1_800_000_000)
+    reply, _ = prices.take(book, hours, {"venue": "a", "prices": {"mojito": 1200, "Mojito": 1200}}, "v9")
+    assert set(reply["errors"]) == {"mojito", "Mojito"}
+    assert book.snapshot() == {} and db.current_prices() == []
+    # The app only ever writes suggestions, and deletes old ones; nothing in it reads them back.
+    for kind in (store.SqliteStore, store.SupabaseStore):
+        assert [name for name in vars(kind) if "suggest" in name] == ["add_suggestion", "forget_suggestions"]
 
 
 def test_the_store_agrees_with_the_book(tmp_path):
@@ -172,6 +248,30 @@ def test_bad_prices_are_turned_away(tmp_path, venue, item, cents):
     with pytest.raises(prices.Rejected):
         book.submit(venue, item, cents, "v1")
     assert db.current_prices() == []
+
+
+def test_a_saved_card_counts_once(tmp_path):
+    """However many prices a save carries, it counts once towards what a visit
+    and everyone together may send, so a full card never runs out."""
+    book, hours, _ = _books(tmp_path)
+    card = ["beer", "beer_40cl", "long_drink", "cider", "wine", "wine_16cl", "coffee", "spritz"]
+    for n in range(prices.MAX_PER_VISIT):
+        sent = {"venue": "a", "prices": {item: 500 + n for item in card} | {item + "_hh": 400 for item in card}, "happy": [WEEKDAYS, 900, 1080]}
+        assert prices.take(book, hours, sent, "v1")[0]["errors"] == {}
+    assert prices.take(book, hours, {"venue": "a", "prices": {"beer": 900}}, "v1")[0]["errors"] == {"all": "Too much at once, try again later"}
+    # Nothing to save counts for nothing.
+    assert prices.take(book, hours, {"venue": "a"}, "v2")[0]["errors"] == {}
+    for n in range(prices.MAX_PER_WINDOW - prices.MAX_PER_VISIT):
+        assert prices.take(book, hours, {"venue": "b", "prices": {item: 600 for item in card}}, f"w{n}")[0]["errors"] == {}
+    assert prices.take(book, hours, {"venue": "b", "prices": {"beer": 650}}, "late")[0]["errors"] == {"all": "Too much at once, try again later"}
+
+
+def test_a_price_out_of_range_says_the_range():
+    book = prices.PriceBook(None, {"a"})
+    with pytest.raises(prices.Rejected, match="^Enter a price between 0,50 and 10 euros$"):
+        book.submit("a", "coffee_hh", 40, "v1")
+    with pytest.raises(prices.Rejected, match="^Enter a price between 15 and 150 euros$"):
+        book.submit("a", "wine_bottle", 16000, "v1")
 
 
 def test_a_visit_can_only_send_so_many(tmp_path):
@@ -522,6 +622,8 @@ def test_supabase_keeps_happy_hours_and_closures():
             seen.append((request.url.path, json.loads(request.content)))
             return httpx.Response(201)
         seen.append((request.url.path, dict(request.url.params)))
+        if request.method == "DELETE":
+            return httpx.Response(204)
         if request.url.path.endswith("/waiting_happy_hours"):
             return httpx.Response(200, json=[{"visit": "v1"}])
         return httpx.Response(200, json=shown if request.url.params["offset"] == "0" else [])
@@ -541,6 +643,13 @@ def test_supabase_keeps_happy_hours_and_closures():
     db.add_reports([{"venue_id": "node/1", "item": "beer", "cents": 750, "kind": "vouch", "visit": "v1", "created_at": store.now_iso(0)}] * 2)
     assert seen[0] == ("/rest/v1/closure_reports", closure)
     assert seen[1][0] == "/rest/v1/price_reports" and len(seen[1][1]) == 2
+    del seen[:]
+    suggestion = {"venue_id": "node/1", "name": "Mojito", "cents": 1250, "visit": "v1", "created_at": store.now_iso(0)}
+    db.add_suggestion(suggestion)
+    assert seen == [("/rest/v1/drink_suggestions", suggestion)]
+    del seen[:]
+    db.forget_suggestions(store.now_iso(0))
+    assert seen == [("/rest/v1/drink_suggestions", {"created_at": "lt.1970-01-01T00:00:00+00:00"})]
 
 
 def test_supabase_errors_are_raised():
