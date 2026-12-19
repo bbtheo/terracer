@@ -1,0 +1,45 @@
+# Terracer on one server: the app, with Caddy in front for HTTPS and compression.
+# Run in this folder: `docker compose up -d`. Settings come from .env in this
+# folder (copy .env.example). See DEPLOY.md.
+name: terracer
+
+services:
+  app:
+    image: ghcr.io/bbtheo/terracer:${TAG:-main}
+    build: ..
+    restart: unless-stopped
+    env_file: .env
+    read_only: true
+    tmpfs:
+      - /tmp
+    volumes:
+      - local:/var/lib/terracer
+    logging:
+      driver: local
+      options:
+        max-size: 10m
+
+  caddy:
+    image: caddy:2.11.9-alpine
+    restart: unless-stopped
+    depends_on:
+      - app
+    ports:
+      - "80:80"
+      - "443:443"
+      - "443:443/udp"
+    environment:
+      DOMAIN: ${DOMAIN:?set DOMAIN in .env}
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy_data:/data
+      - caddy_config:/config
+    logging:
+      driver: local
+      options:
+        max-size: 10m
+
+volumes:
+  local:
+  caddy_data:
+  caddy_config:

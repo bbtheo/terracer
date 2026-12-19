@@ -1,8 +1,89 @@
-# Deploying Terracer to Posit Connect Cloud
+# Deploying Terracer
 
-The app is hosted on [Posit Connect Cloud](https://connect.posit.cloud), which
-deploys directly from this GitHub repo and builds the Python environment from
-`requirements.txt`.
+Terracer is moving to a server of its own, where it runs as one container
+behind Caddy (next section). Until the move is done it also runs on
+[Posit Connect Cloud](https://connect.posit.cloud), which deploys straight from
+this GitHub repo and builds the Python environment from `requirements.txt`
+(further down).
+
+## Own server (Docker and Caddy)
+
+- **`Dockerfile`** builds the image: Python 3.12, the pinned `requirements.txt`,
+  `data/` (without `data/raw/`) and `src/app/`. The map and tree files the app
+  would write at startup are written into the image, so the app folder stays
+  read-only. It runs one uvicorn process, because Shiny keeps each visit in
+  memory and a second process would need sticky sessions. The app uses about
+  220 MB, Caddy about 30 MB, so a 1 GB server is enough.
+- **`deploy/compose.yaml`** runs the image with Caddy in front
+  (`deploy/Caddyfile`): HTTPS certificates from Let's Encrypt, zstd and gzip,
+  a one-year cache for URLs that carry a content hash (`?v=`), and `www.`
+  redirected to the bare domain. Settings come from `deploy/.env` (copy
+  `deploy/.env.example`). Without Supabase settings, prices and the log go to a
+  SQLite file on a volume.
+- **No visitor addresses are kept.** Caddy writes no access log, uvicorn runs
+  with `--no-access-log` and reads no forwarded headers, so the only address in
+  its log is Caddy's. The usage log needs no consent banner because of this, so
+  keep it that way.
+- **`.github/workflows/deploy.yml`** builds the image on every push to `main`
+  and after every nightly sunshine update (the page bundles the sunshine
+  history when the app starts). It checks that the image serves the page and
+  the map, pushes it to `ghcr.io/bbtheo/terracer` as `:main` and `:<commit
+  sha>`, and, once the repository variable `DEPLOY_HOST` is set, runs
+  `deploy/update.sh` on the server over SSH. That script pulls the repo and the
+  image and restarts what changed.
+
+### Setting up the server (once)
+
+1. Create a Debian 13 server in Helsinki (UpCloud or Hetzner), 1 or 2 GB, with
+   your SSH key.
+2. Point the domain's A record (and AAAA, if the server has IPv6) and `www` at
+   the server. If the DNS is at Cloudflare, leave both records "DNS only" (grey
+   cloud): Cloudflare's proxy closes idle websockets, and the page keeps one
+   open.
+3. As root on the server, install Docker Engine from Docker's own apt
+   repository ([guide](https://docs.docker.com/engine/install/debian/)), which
+   includes `docker compose`, then:
+
+   ```bash
+   apt install -y git ufw unattended-upgrades
+   ufw allow OpenSSH && ufw allow 80/tcp && ufw allow 443 && ufw enable
+   adduser --disabled-password --gecos "" deploy
+   usermod -aG docker deploy
+   install -d -o deploy -g deploy /srv/terracer
+   sudo -u deploy git clone https://github.com/bbtheo/terracer.git /srv/terracer
+   ```
+
+4. As `deploy`, in `/srv/terracer/deploy`: `cp .env.example .env`, fill in
+   `DOMAIN`, `SUPABASE_URL` and `SUPABASE_KEY`, and `chmod 600 .env`.
+5. GitHub makes a new image private. After the workflow has pushed the first
+   image, open the package's settings
+   (github.com/users/bbtheo/packages/container/terracer/settings) and set its
+   visibility to public. The image holds nothing that isn't in this public
+   repo, and the server can then pull it without a token.
+6. As `deploy`, in `/srv/terracer/deploy`: `docker compose up -d`. Caddy gets
+   the certificates as soon as DNS points at the server;
+   `docker compose logs caddy` shows how that went.
+7. Automatic deploys. Make a key pair for GitHub
+   (`ssh-keygen -t ed25519 -N "" -f terracer-deploy`) and add the public half
+   to `/home/deploy/.ssh/authorized_keys`, limited to the update script:
+
+   ```
+   command="/srv/terracer/deploy/update.sh",restrict ssh-ed25519 AAAA... terracer-deploy
+   ```
+
+   Then, under the repo's **Settings → Secrets and variables → Actions**, add
+   the secret `DEPLOY_SSH_KEY` (the private half) and the variables
+   `DEPLOY_HOST` (the server's address) and `DEPLOY_KNOWN_HOSTS` (the output of
+   `ssh-keyscan <server>`). From then on every push to `main` and every
+   nightly sunshine update redeploys.
+
+To roll back, set `TAG` in `deploy/.env` to the commit SHA of a good build and
+run `docker compose up -d`. Set it back to `main` to follow `main` again.
+
+To try the setup locally: in `deploy/`, write a `.env` with `DOMAIN=localhost`
+and empty Supabase settings, run `docker compose up -d --build`, and open
+https://localhost (Caddy signs it with its own local certificate, so the
+browser warns). `docker compose down -v` removes it again.
 
 ## What ships
 
