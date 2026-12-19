@@ -70,9 +70,17 @@ URLS, STATIC = _write_generated({MAP_FILE: D.map_json(), TREES_FILE: D.trees_jso
 MAP_URL, TREES_URL = URLS[MAP_FILE], URLS[TREES_FILE]
 
 
+SUBTITLE = "Where sun is shining and beer is cheap"
+
 app_ui = ui.TagList(
     ui.head_content(
-        ui.tags.title("Terracer"),
+        ui.tags.title(f"Tuopille – {SUBTITLE}"),
+        ui.tags.meta(name="description", content=SUBTITLE),
+        # The home screen label on iOS, which would otherwise be the whole title.
+        ui.tags.meta(name="apple-mobile-web-app-title", content="Tuopille"),
+        ui.tags.link(rel="icon", href=_asset("favicon.ico"), sizes="32x32"),
+        ui.tags.link(rel="icon", href=_asset("icon.svg"), type="image/svg+xml"),
+        ui.tags.link(rel="apple-touch-icon", href=_asset("apple-touch-icon.png")),
         ui.tags.meta(name="viewport", content="width=device-width, initial-scale=1, viewport-fit=cover"),
         # Otherwise iOS Safari turns the row of hour labels into a phone-number link.
         ui.tags.meta(name="format-detection", content="telephone=no"),

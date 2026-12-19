@@ -1,0 +1,22 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64">
+  <defs>
+    <path id="glass" d="M17 18H47L43.2 54Q42.9 57 40 57H24Q21.1 57 20.8 54Z"/>
+    <g id="foam">
+      <rect x="16" y="15" width="32" height="10" rx="2"/>
+      <circle cx="21" cy="15" r="5"/>
+      <circle cx="30" cy="12" r="6.5"/>
+      <circle cx="40" cy="13" r="6"/>
+      <circle cx="46" cy="17" r="4"/>
+    </g>
+    <mask id="pint">
+      <use href="#glass" fill="#fff"/>
+      <use href="#foam" fill="#fff"/>
+    </mask>
+  </defs>
+  <rect width="64" height="64" rx="14" fill="#E25A1E"/>
+  <g transform="translate(-1 .5)">
+    <use href="#glass" fill="#F5B93A"/>
+    <use href="#foam" fill="#FFFDF3"/>
+    <path d="M0 0H30L36 64H0Z" fill="#2A2848" fill-opacity=".38" mask="url(#pint)"/>
+  </g>
+</svg>
