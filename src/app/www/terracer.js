@@ -438,7 +438,7 @@
       <div class="board-head"><h2></h2><div class="board-sub">Prices reported by visitors</div></div>
       <div class="price-list"></div>
       <div class="price-foot"></div>
-      <div class="board-foot">Prices come from visitors and can be out of date. Terracer counts how the page is used, without cookies or anything that identifies you.</div>
+      <div class="board-foot">Prices come from visitors and can be out of date. Tuopille counts how the page is used, without cookies or anything that identifies you.</div>
     </div>`;
   const $ = (q) => app.querySelector(q);
   const canvas = $('.map'), sheet = $('.sheet'), pill = $('.pill'), column = $('.column'), neck = $('.neck');
