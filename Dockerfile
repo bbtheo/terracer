@@ -1,6 +1,7 @@
 # Terracer's web app: the Shiny page and the precomputed data it serves.
 # Nothing from the offline pipeline (pixi, trimesh, the 3D mesh) goes in.
 FROM python:3.12-slim-trixie
+LABEL org.opencontainers.image.source=https://github.com/bbtheo/terracer
 
 ENV PYTHONDONTWRITEBYTECODE=1 \
     PYTHONUNBUFFERED=1 \

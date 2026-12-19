@@ -29,8 +29,10 @@ this GitHub repo and builds the Python environment from `requirements.txt`
   history when the app starts). It checks that the image serves the page and
   the map, pushes it to `ghcr.io/bbtheo/terracer` as `:main` and `:<commit
   sha>`, and, once the repository variable `DEPLOY_HOST` is set, runs
-  `deploy/update.sh` on the server over SSH. That script pulls the repo and the
-  image and restarts what changed.
+  `deploy/update.sh --settings` on the server over SSH. That script writes the
+  repo secrets `SUPABASE_URL` and `SUPABASE_KEY` (sent on stdin) into
+  `deploy/.env`, pulls the repo and the image, and restarts what changed. If the
+  image can't be pulled it builds the same commit on the server instead.
 
 ### Setting up the server (once)
 
@@ -53,13 +55,18 @@ this GitHub repo and builds the Python environment from `requirements.txt`
    sudo -u deploy git clone https://github.com/bbtheo/terracer.git /srv/terracer
    ```
 
-4. As `deploy`, in `/srv/terracer/deploy`: `cp .env.example .env`, fill in
-   `DOMAIN`, `SUPABASE_URL` and `SUPABASE_KEY`, and `chmod 600 .env`.
-5. GitHub makes a new image private. After the workflow has pushed the first
-   image, open the package's settings
+4. As `deploy`, in `/srv/terracer/deploy`: `cp .env.example .env`, set
+   `DOMAIN`, and `chmod 600 .env`. The Supabase settings are repo secrets
+   (`SUPABASE_URL`, `SUPABASE_KEY`, under **Settings → Secrets and variables →
+   Actions**) that every deploy writes into `.env`, so change them there. Until
+   the first deploy, or without them, the app keeps prices and the log in its
+   SQLite file.
+5. If the image on GitHub's registry is private, the server builds each commit
+   itself (about a minute). To have it pull the tested image instead, open the
+   package's settings
    (github.com/users/bbtheo/packages/container/terracer/settings) and set its
    visibility to public. The image holds nothing that isn't in this public
-   repo, and the server can then pull it without a token.
+   repo.
 6. As `deploy`, in `/srv/terracer/deploy`: `docker compose up -d`. Caddy gets
    the certificates as soon as DNS points at the server;
    `docker compose logs caddy` shows how that went.
@@ -68,7 +75,7 @@ this GitHub repo and builds the Python environment from `requirements.txt`
    to `/home/deploy/.ssh/authorized_keys`, limited to the update script:
 
    ```
-   command="/srv/terracer/deploy/update.sh",restrict ssh-ed25519 AAAA... terracer-deploy
+   command="/srv/terracer/deploy/update.sh --settings",restrict ssh-ed25519 AAAA... terracer-deploy
    ```
 
    Then, under the repo's **Settings → Secrets and variables → Actions**, add
