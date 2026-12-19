@@ -1108,6 +1108,29 @@
     {
       "type": "Feature",
       "properties": {
+        "id": "karhu_pub",
+        "name": "Karhu Pub",
+        "address": "Viides linja 16 B, 00530 Helsinki",
+        "maps_url": "https://www.google.com/maps/search/?api=1&query=60.183956,24.951188",
+        "amenity": "pub",
+        "hours_text": "Daily 16–03 (Google Maps, 2026-12-19)",
+        "hours_json": "{\"Mon\":[960,180],\"Tue\":[960,180],\"Wed\":[960,180],\"Thu\":[960,180],\"Fri\":[960,180],\"Sat\":[960,180],\"Sun\":[960,180]}",
+        "source": "curated",
+        "osm_id": null,
+        "basis": null,
+        "level": null
+      },
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          24.951188,
+          60.183956
+        ]
+      }
+    },
+    {
+      "type": "Feature",
+      "properties": {
         "id": "14_peaks",
         "name": "14 Peaks",
         "address": "Siltasaarenkatu 13, 00530 Helsinki",
