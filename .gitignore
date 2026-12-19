@@ -25,3 +25,6 @@ __pycache__/
 
 # Supabase CLI state
 supabase/.temp/
+
+# Server settings for deploy/compose.yaml
+deploy/.env

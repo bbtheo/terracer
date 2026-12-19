@@ -1,0 +1,17 @@
+# Terracer's front door: HTTPS certificates, compression and caching, then the app.
+# DOMAIN comes from .env. There is no `log` directive, so Caddy writes no access
+# log and no visitor's address is kept.
+
+{$DOMAIN} {
+	encode zstd gzip
+
+	# A URL with a content hash (?v=...) never changes what it serves.
+	@versioned query v=*
+	header @versioned Cache-Control "public, max-age=31536000, immutable"
+
+	reverse_proxy app:8000
+}
+
+www.{$DOMAIN} {
+	redir https://{$DOMAIN}{uri} permanent
+}

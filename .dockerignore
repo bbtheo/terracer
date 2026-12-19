@@ -1,0 +1,14 @@
+# The image needs only the app, its data and the pinned requirements.
+*
+!requirements.txt
+!src/app
+!data
+
+# The 3D mesh (tens of GB) and the local price file are never shipped.
+data/raw
+data/local
+**/__pycache__
+
+# Written inside the image instead (see Dockerfile).
+src/app/www/terracer-map.json
+src/app/www/terracer-trees.json
