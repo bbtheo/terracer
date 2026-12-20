@@ -13,265 +13,13 @@
   const clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
 
   // --- Map geometry ---------------------------------------------------------
-  // A uniform grid: each feature is listed in every cell its box touches, so a
-  // frame only visits what is near the view.
+  // The map's layers are drawn by terracer-layers.js, which also has the grid
+  // that finds what is near the view.
   const [X0, Y0, X1, Y1] = DATA.bounds;
-  const CELL_M = 250;
-  const GX = Math.ceil((X1 - X0) / CELL_M) + 1, GY = Math.ceil((Y1 - Y0) / CELL_M) + 1;
-  const cellX = (x) => clamp(Math.floor((x - X0) / CELL_M), 0, GX - 1);
-  const cellY = (y) => clamp(Math.floor((y - Y0) / CELL_M), 0, GY - 1);
-  function makeGrid(items) {
-    const cells = Array.from({ length: GX * GY }, () => []);
-    for (const it of items) {
-      for (let j = cellY(it.y0); j <= cellY(it.y1); j++) for (let i = cellX(it.x0); i <= cellX(it.x1); i++) cells[j * GX + i].push(it);
-    }
-    return { cells, stamp: 0 };
-  }
-  // Every item whose box meets the rectangle, once each.
-  function query(grid, x0, y0, x1, y1, out = []) {
-    out.length = 0;
-    const stamp = ++grid.stamp;
-    for (let j = cellY(y0), j1 = cellY(y1); j <= j1; j++) {
-      for (let i = cellX(x0), i1 = cellX(x1); i <= i1; i++) {
-        for (const it of grid.cells[j * GX + i]) {
-          if (it.seen === stamp || it.x1 < x0 || it.x0 > x1 || it.y1 < y0 || it.y0 > y1) continue;
-          it.seen = stamp;
-          out.push(it);
-        }
-      }
-    }
-    return out;
-  }
+  const { makeGrid, query } = TerracerLayers.grids(DATA.bounds);
   const BAR_GRID = makeGrid(BARS);
-
-  // Layers arrive as flat integers: a header, then rings of a point count and
-  // that many points, each a step from the previous point in the same layer.
-  function decodeLayer(flat, head, multi) {
-    const out = [];
-    let k = 0, x = 0, y = 0;
-    while (k < flat.length) {
-      const values = flat.slice(k, k + head);
-      k += head;
-      const count = multi ? flat[k++] : 1, rings = [];
-      for (let r = 0; r < count; r++) {
-        const n = flat[k++], pts = new Float64Array(2 * n);
-        for (let q = 0; q < 2 * n; q += 2) { x += flat[k++]; y += flat[k++]; pts[q] = x; pts[q + 1] = y; }
-        rings.push(pts);
-      }
-      out.push({ values, rings });
-    }
-    return out;
-  }
-  const boxOf = (rings) => {
-    let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
-    for (const r of rings) {
-      for (let q = 0; q < r.length; q += 2) {
-        x0 = Math.min(x0, r[q]); x1 = Math.max(x1, r[q]); y0 = Math.min(y0, r[q + 1]); y1 = Math.max(y1, r[q + 1]);
-      }
-    }
-    return { x0, y0, x1, y1 };
-  };
-  const signedArea = (r) => {
-    let a = 0;
-    for (let q = 0, n = r.length; q < n; q += 2) a += r[q] * r[(q + 3) % n] - r[(q + 2) % n] * r[q + 1];
-    return a / 2;
-  };
-  // Shadows rely on every ring winding the same way, so pieces add up when filled.
-  const counterClockwise = (r) => {
-    if (signedArea(r) >= 0) return r;
-    const out = new Float64Array(r.length);
-    for (let q = 0; q < r.length; q += 2) { out[r.length - 2 - q] = r[q]; out[r.length - 1 - q] = r[q + 1]; }
-    return out;
-  };
-  function hullOf(r) {
-    const pts = [];
-    for (let q = 0; q < r.length; q += 2) pts.push([r[q], r[q + 1]]);
-    pts.sort((a, b) => a[0] - b[0] || a[1] - b[1]);
-    const cross = (o, a, b) => (a[0] - o[0]) * (b[1] - o[1]) - (a[1] - o[1]) * (b[0] - o[0]);
-    const half = (list) => {
-      const h = [];
-      for (const p of list) { while (h.length >= 2 && cross(h[h.length - 2], h[h.length - 1], p) <= 0) h.pop(); h.push(p); }
-      h.pop();
-      return h;
-    };
-    return Float64Array.from([...half(pts), ...half([...pts].reverse())].flat());
-  }
-
-  let BLOCKS = [], ROADS = [], RAILS = [], WATER = [], ROAD_WIDTHS = [], NORTH = [];
-  // Beyond the north edge the city goes on. Where the edge is land, the page
-  // draws more land with made-up woods on it: patches of trees of random size
-  // and thickness, different on every visit, in one small picture.
-  // The land fans out from each stretch of the edge at 45 degrees on both
-  // sides, so it reads as a coast running off the map, not a block set on top.
-  const NORTH_DEPTH_M = 4000, NORTH_SIDE_M = 2400, NORTH_PATCHES = 150;
-  let northTint = null;
-  function paintNorth(done) {
-    if (!NORTH.length) return;
-    const span = X1 - X0 + 2 * NORTH_SIDE_M;
-    if (!done) {
-      const canvas = document.createElement('canvas');
-      canvas.width = Math.ceil(span / TINT_M_PER_PX);
-      canvas.height = Math.ceil(NORTH_DEPTH_M / TINT_M_PER_PX);
-      const g = canvas.getContext('2d');
-      g.beginPath();
-      const at = (x) => (x - X0 + NORTH_SIDE_M) / TINT_M_PER_PX;
-      for (const [a, b] of NORTH) {
-        g.moveTo(at(a), canvas.height);
-        g.lineTo(at(a - NORTH_DEPTH_M), 0);
-        g.lineTo(at(b + NORTH_DEPTH_M), 0);
-        g.lineTo(at(b), canvas.height);
-        g.closePath();
-      }
-      g.clip();
-      northTint = { canvas, g, ready: false };
-    }
-    const g = northTint.g, until = Math.min(NORTH_PATCHES, done + 10);
-    const tree = (x, y) => {
-      const r = (2.6 + Math.random() * 3) / TINT_M_PER_PX, X = x / TINT_M_PER_PX, Y = y / TINT_M_PER_PX;
-      g.moveTo(X + r, Y);
-      g.arc(X, Y, r, 0, 7);
-    };
-    g.beginPath();
-    for (let n = done; n < until; n++) {
-      // A wood is a few overlapping clumps, so its edge is never a clean circle.
-      const cx = Math.random() * span, cy = Math.random() * NORTH_DEPTH_M;
-      const reach = 60 + Math.random() ** 2 * 300, thick = 0.2 + Math.random() * 0.6;
-      for (let clump = 2 + Math.floor(Math.random() * 5); clump > 0; clump--) {
-        const away = Math.random() * reach * 0.9, bearing = Math.random() * 2 * Math.PI;
-        const x = cx + away * Math.cos(bearing), y = cy + away * Math.sin(bearing), size = reach * (0.25 + Math.random() * 0.45);
-        for (let q = Math.round((thick * Math.PI * size * size) / 60); q > 0; q--) {
-          const far = Math.sqrt(Math.random()) * size * (0.75 + Math.random() * 0.35), turn = Math.random() * 2 * Math.PI;
-          tree(x + far * Math.cos(turn), y + far * Math.sin(turn));
-        }
-      }
-      // And single trees scattered between the woods.
-      for (let q = Math.round((span * NORTH_DEPTH_M) / NORTH_PATCHES / 2500); q > 0; q--) tree(Math.random() * span, Math.random() * NORTH_DEPTH_M);
-    }
-    g.fill();
-    if (until < NORTH_PATCHES) { setTimeout(() => paintNorth(until), 0); return; }
-    northTint.ready = true;
-    mapVersion++;
-    requestFrame();
-  }
-  let BLOCK_GRID = makeGrid([]), ROAD_GRID = makeGrid([]), RAIL_GRID = makeGrid([]), mapVersion = 0;
-  function useMap(map) {
-    BLOCKS = decodeLayer(map.blocks, 1, false).map(({ values, rings }) => {
-      const ring = counterClockwise(rings[0]);
-      return { height: values[0], ring, area: signedArea(ring), hull: null, ...boxOf(rings) };
-    });
-    ROADS = decodeLayer(map.roads, 1, false).map(({ values, rings }) => ({ width: values[0], line: rings[0], ...boxOf(rings) }));
-    RAILS = decodeLayer(map.rails || [], 0, false).map(({ rings }) => ({ line: rings[0], ...boxOf(rings) }));
-    WATER = decodeLayer(map.water, 0, true).map(({ rings }) => ({ rings, ...boxOf(rings) }));
-    ROAD_WIDTHS = [...new Set(ROADS.map((r) => r.width))].sort((a, b) => a - b);
-    // Land carries on past the north edge.
-    NORTH = map.north || [];
-    paintNorth(0);
-    BLOCK_GRID = makeGrid(BLOCKS);
-    ROAD_GRID = makeGrid(ROADS);
-    RAIL_GRID = makeGrid(RAILS);
-    mapVersion++;
-    requestFrame();
-  }
-  // After first paint, so the table never waits on the geometry.
-  async function loadMap() {
-    if (!DATA_EL.dataset.map) return;
-    for (let attempt = 1; attempt <= 3; attempt++) {
-      try {
-        const response = await fetch(DATA_EL.dataset.map);
-        if (response.ok) { useMap(await response.json()); return; }
-      } catch { /* try again */ }
-      await new Promise((done) => setTimeout(done, 2000 * attempt));
-    }
-  }
-
-  // --- Trees ----------------------------------------------------------------
-  // The file holds a position and a crown radius per tree, three characters
-  // each, grouped in square cells. Every crown gets one of a set of outlines
-  // drawn afresh each time the page opens, so no two visits look quite alike.
-  const TREE_SHAPE_COUNT = 48, TREE_SHAPE_POINTS = 40;
-  // A cloud-like outline: a ring of soft bumps on a slightly squashed circle.
-  const treeShape = () => {
-    const bumps = 6 + Math.floor(Math.random() * 3), phase = Math.random() * 7, tilt = Math.random() * Math.PI;
-    const pts = new Float32Array(2 * TREE_SHAPE_POINTS);
-    for (let k = 0; k < TREE_SHAPE_POINTS; k++) {
-      const a = (k / TREE_SHAPE_POINTS) * 2 * Math.PI;
-      const r = (1 + 0.14 * Math.cos(2 * (a - tilt))) * (0.8 + 0.2 * Math.abs(Math.sin((bumps * a) / 2 + phase)) ** 0.7);
-      pts[2 * k] = r * Math.cos(a);
-      pts[2 * k + 1] = r * Math.sin(a);
-    }
-    return pts;
-  };
-  const TREE_SHAPES = Array.from({ length: TREE_SHAPE_COUNT }, treeShape);
-  let TREES = null;
-  function useTrees(packed) {
-    if (!packed.cols) return;
-    const value = new Uint8Array(128);
-    [...'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_'].forEach((c, i) => { value[c.charCodeAt(0)] = i; });
-    const at = (text, k) => value[text.charCodeAt(k)];
-    const cells = [];
-    let k = 0;
-    for (let c = 0; c < packed.counts.length / 2; c++) {
-      const n = at(packed.counts, 2 * c) * 64 + at(packed.counts, 2 * c + 1);
-      if (!n) { cells.push(null); continue; }
-      const cellX0 = packed.x0 + (c % packed.cols) * packed.cell, cellY0 = packed.y0 + Math.floor(c / packed.cols) * packed.cell;
-      const x = new Float32Array(n), y = new Float32Array(n), r = new Float32Array(n), shape = new Uint8Array(n);
-      let cover = 0;
-      for (let i = 0; i < n; i++, k += 3) {
-        x[i] = cellX0 + at(packed.trees, k);
-        y[i] = cellY0 + at(packed.trees, k + 1);
-        r[i] = 2 + at(packed.trees, k + 2) / 10;
-        shape[i] = Math.floor(Math.random() * TREE_SHAPE_COUNT);
-        cover += Math.PI * r[i] * r[i];
-      }
-      cells.push({ n, x, y, r, shape, x0: cellX0, y0: cellY0, cover: Math.min(1, cover / (packed.cell * packed.cell)) });
-    }
-    TREES = { cell: packed.cell, x0: packed.x0, y0: packed.y0, cols: packed.cols, rows: cells.length / packed.cols, cells, tint: null };
-    mapVersion++;
-    requestFrame();
-    paintTint(TREES, 0);
-  }
-  // Zoomed out, trees are a flat tint. All of them are painted once into one
-  // small picture of the whole map, a few rows of cells at a time so the page
-  // stays responsive, and the map then shows a piece of that picture.
-  function paintTint(T, row) {
-    if (!T.tint) {
-      const canvas = document.createElement('canvas');
-      canvas.width = Math.ceil((T.cols * T.cell) / TINT_M_PER_PX);
-      canvas.height = Math.ceil((T.rows * T.cell) / TINT_M_PER_PX);
-      T.tint = { canvas, g: canvas.getContext('2d'), ready: false };
-    }
-    const g = T.tint.g, top = T.y0 + T.rows * T.cell, until = Math.min(T.rows, row + 6);
-    g.beginPath();
-    for (let j = row; j < until; j++) {
-      for (let i = 0; i < T.cols; i++) {
-        const c = T.cells[j * T.cols + i];
-        if (!c) continue;
-        for (let q = 0; q < c.n; q++) {
-          const X = (c.x[q] - T.x0) / TINT_M_PER_PX, Y = (top - c.y[q]) / TINT_M_PER_PX, R = (c.r[q] * 1.1) / TINT_M_PER_PX;
-          g.moveTo(X + R, Y);
-          g.arc(X, Y, R, 0, 7);
-        }
-      }
-    }
-    g.fill();
-    if (until < T.rows) { setTimeout(() => paintTint(T, until), 0); return; }
-    T.tint.ready = true;
-    mapVersion++;
-    requestFrame();
-  }
-  // Calls back for every cell of trees that meets the rectangle.
-  function treeCells(x0, y0, x1, y1, each) {
-    const T = TREES, i0 = Math.max(0, Math.floor((x0 - T.x0) / T.cell)), i1 = Math.min(T.cols - 1, Math.floor((x1 - T.x0) / T.cell));
-    const j0 = Math.max(0, Math.floor((y0 - T.y0) / T.cell)), j1 = Math.min(T.rows - 1, Math.floor((y1 - T.y0) / T.cell));
-    for (let j = j1; j >= j0; j--) for (let i = i0; i <= i1; i++) { const c = T.cells[j * T.cols + i]; if (c) each(c); }
-  }
-  async function loadTrees() {
-    if (!DATA_EL.dataset.trees) return;
-    try {
-      const response = await fetch(DATA_EL.dataset.trees);
-      if (response.ok) useTrees(await response.json());
-    } catch { /* the map is whole without trees */ }
-  }
+  // Beyond the north edge the city goes on, as land wherever the map's north edge is land.
+  const NORTH_DEPTH_M = 4000;
 
   const esc = (s) => s.replace(/&/g, '&amp;').replace(/</g, '&lt;');
   const fmt = (m) => `${String(Math.floor(m / 60) % 24).padStart(2, '0')}:${String(m % 60).padStart(2, '0')}`;
@@ -500,37 +248,21 @@
     sendLog();
   });
   const ctx = canvas.getContext('2d');
-  // The map is painted from three layers, so colours can ease every frame
-  // without redrawing geometry: shadows (per sun position), water, and
-  // streets with buildings. Each is one colour, recoloured in place.
-  const layer = () => { const c = document.createElement('canvas'); return { canvas: c, g: c.getContext('2d'), colour: '' }; };
-  const shadowMask = layer(), waterMask = layer(), baseMask = layer(), railMask = layer();
-  // Trees add four more: the dappled shade they cast, and a crown's dark rim,
-  // body and lit patch.
-  const treeShade = layer(), treeDark = layer(), treeMid = layer(), treeLit = layer();
-  const MASKS = [shadowMask, waterMask, baseMask, railMask, treeShade, treeDark, treeMid, treeLit];
+  // The map is painted from one-colour layers, so colours can ease every frame
+  // without redrawing geometry: shadows (per sun position), water, railway
+  // tracks, and streets with buildings. Trees add four more: the dappled shade
+  // they cast, and a crown's dark rim, body and lit patch. Each is recoloured
+  // in place, and keeps the view it was drawn for (`place`).
+  const layers = {};
+  for (const name of ['shadow', 'water', 'rail', 'base', 'treeShade', 'treeDark', 'treeMid', 'treeLit']) layers[name] = { canvas: null, g: null, colour: '', place: null };
   const dpr = Math.min(window.devicePixelRatio || 1, 2);
   const still = matchMedia('(prefers-reduced-motion: reduce)').matches;
 
   const DEFAULT_ZOOM = 2; // metres per CSS pixel; smaller is closer
   const MIN_ZOOM = 0.5;
-  const MIN_ROAD_PX = { 3: 0.8, 8: 1.5, 13: 2.5 };
-  const FOOTPATHS_FADE = [3, 4.5]; // zoom over which the thinnest streets fade out
-  const ROAD_ALPHA = 0.6;
-  // A track's bed is wider than the 4.5 m between neighbouring tracks.
-  const RAIL_BED_M = 5.5, MIN_RAIL_BED_PX = 1.5, RAIL_BED_ALPHA = 0.3;
-  const RAIL_M = 1.4, MIN_RAIL_PX = 0.7, RAIL_ALPHA = 0.9, RAIL_TONE = 0.45;
-  const HULL_ZOOM = 6; // from here shadows are cast from each building's outline hull
-  const MAX_SHADOW_M = 260;
+  const RAIL_TONE = 0.45;
   const TREE_GREEN = '#7CC47A'; // spring, from the date ribbon
-  const TREE_TINT_ZOOM = 2.6; // further out, trees are a flat tint
-  const TINT_M_PER_PX = 4; // scale of the one picture that holds the tint
-  const TREE_DETAIL_ZOOM = 1; // closer in, every crown gets its own outline
-  const TREE_FLECK_ZOOM = 1.4; // sun flecks in the shade, where a fleck is a pixel or more
-  const TREE_SHADE_SIZES = 6;
   const TREE_SHADE_ALPHA = 0.6; // leaves let some light through
-  const TREE_SHADE_M = 120;
-  const FLECK_TILE_M = 32, FLECK_PX_PER_M = 4;
   const ROW_H = 48; // keep in step with .list .row in terracer.css
   const ROW_MORE = 30; // added to the picked row for one line of prices, as .more in terracer.css
   const ROW_LINE = 19; // each line of them when there are more
@@ -538,7 +270,6 @@
   const ROW_MARGIN = 8; // rows kept rendered past each edge of the list
   const MIN_VIEW_PX = 120; // a smaller map is a sliver, so the table keeps its bars
   const SETTLE_MS = 120;
-  const BATCH = 32; // footprints per filled path
   const MASK_MARGIN = 128; // CSS px drawn around the view, so a pan can reuse the masks
   const SHARP_MS = 90; // rest needed before shifted masks are redrawn
   const VIEW_KEY = 'terracer-view';
@@ -710,9 +441,15 @@
     document.body.style.background = P.sheet;
   }
 
+  // On a wide window the time bar's width is measured only when it changes:
+  // read every frame, it laid the page out twice a frame. A phone's sheet
+  // changes width as it moves, so there it is read every time.
+  let barWidths = null;
   function placeHandle() {
-    const width = pill.parentElement.clientWidth || W;
-    const inner = track.clientWidth || width - 32;
+    const measured = wide && barWidths ? barWidths : [pill.parentElement.clientWidth, track.clientWidth];
+    if (wide) barWidths = measured;
+    const width = measured[0] || W;
+    const inner = measured[1] || width - 32;
     const x = (wide ? 24 : 16) + (picking ? (1 + lensPos(dayDiff(doy, lensCentre))) / 2 : (slot + 0.5) / N) * inner;
     const slotWidth = inner / N;
     const pillTop = wide ? -18 : parseFloat(pill.style.top) || -18;
@@ -764,25 +501,122 @@
   const found = [];
   let VB = 0;
 
-  // Masks are drawn for a view plus a margin. While the view moves they are
+  // --- Map layers -----------------------------------------------------------
+  // terracer-layers.js draws them, in the page on a phone and in a worker once
+  // the window is wide, where the page has several times the area to draw
+  // (see there). Whichever draws them hands them back here, with the map's
+  // outline and a version that changes whenever there is more to draw from.
+  let NORTH = [], mapHas = { rails: false, water: false, base: false, trees: false };
+  let mapVersion = '', drawer = null, pageDrawer = null, worker = null, layersStarted = false;
+  let workerReady = (() => {
+    try {
+      return typeof Worker === 'function' && typeof OffscreenCanvas === 'function' && !!DATA_EL.dataset.layers
+        && typeof OffscreenCanvas.prototype.transferToImageBitmap === 'function' && !!new OffscreenCanvas(1, 1).getContext('2d');
+    } catch { return false; }
+  })();
+  const fullUrl = (url) => (url ? new URL(url, location.href).href : '');
+  function startLayers() {
+    layersStarted = true;
+    if (wide && workerReady) startWorker(); else startPage();
+  }
+  function startPage() {
+    pageDrawer = TerracerLayers.createRenderer({
+      bounds: DATA.bounds, sliced: false, post: (msg) => fromDrawer(msg, pageDrawer, 'p'),
+      makeCanvas: (w, h) => { const c = document.createElement('canvas'); c.width = w; c.height = h; return c; },
+    });
+    drawer = pageDrawer;
+    pageDrawer.load(fullUrl(DATA_EL.dataset.map), fullUrl(DATA_EL.dataset.trees));
+  }
+  // A worker takes over once it has the map; until then the page keeps drawing what it did.
+  function startWorker() {
+    try {
+      worker = new Worker(DATA_EL.dataset.layers);
+    } catch {
+      worker = null;
+      workerReady = false;
+      if (!pageDrawer) startPage();
+      return;
+    }
+    const mine = worker;
+    mine.onmessage = ({ data }) => fromDrawer(data, mine, 'w');
+    mine.onerror = () => workerFailed(mine);
+    mine.postMessage({ type: 'start', bounds: DATA.bounds, map: fullUrl(DATA_EL.dataset.map), trees: fullUrl(DATA_EL.dataset.trees) });
+  }
+  // Without a working worker the page draws, as on a phone.
+  function workerFailed(which) {
+    if (which !== worker) return;
+    worker.terminate();
+    worker = null;
+    workerReady = false;
+    if (!pageDrawer) startPage();
+    else drawer = pageDrawer;
+    sentView = null;
+    requestFrame();
+  }
+  function fromDrawer(msg, from, tag) {
+    if (msg.type === 'map' && from === worker && drawer !== worker) {
+      drawer = worker;
+      pageDrawer = null;
+      sentView = null;
+    }
+    if (from !== drawer) return;
+    if (msg.type === 'layers') {
+      for (const { name, colour, layer, image } of msg.layers) {
+        const rec = layers[name];
+        if (image) {
+          // A picture from the worker is copied onto a canvas of the page's own, to be recoloured there.
+          if (!rec.own) { const c = document.createElement('canvas'); rec.own = { canvas: c, g: c.getContext('2d') }; }
+          const { canvas: c, g } = rec.own;
+          if (c.width !== image.width || c.height !== image.height) { c.width = image.width; c.height = image.height; }
+          g.globalCompositeOperation = 'copy';
+          g.drawImage(image, 0, 0);
+          g.globalCompositeOperation = 'source-over';
+          image.close();
+          rec.canvas = c;
+          rec.g = g;
+        } else {
+          rec.canvas = layer.canvas;
+          rec.g = layer.g;
+        }
+        rec.colour = colour;
+        rec.place = msg.place;
+      }
+      if (from === worker) requestFrame();
+      return;
+    }
+    if (msg.type === 'map') {
+      NORTH = msg.north;
+      mapHas = { rails: msg.rails, water: msg.water, base: msg.base, trees: mapHas.trees };
+    } else if (msg.type === 'trees') mapHas.trees = true;
+    mapVersion = `${tag}${msg.version}`;
+    requestFrame();
+  }
+
+  // Layers are drawn for a view plus a margin. While the view moves they are
   // shifted and scaled instead of redrawn, and redrawn sharp once it rests.
-  let mask = null, maskSun = '', treeSun = '', drawnView = '', sharpTimer = 0, sharpen = false;
-  const maskW = () => W + 2 * MASK_MARGIN, maskH = () => H + 2 * MASK_MARGIN;
-  // Where the masks sit on screen: scale, then offset of their top-left corner.
-  const maskPlace = () => {
-    const s = mask.zoom / zoom;
-    return [s, viewCentreX() + (mask.cx - cx) / zoom - (MASK_MARGIN + mask.vx) * s, viewCentreY() - (mask.cy - cy) / zoom - (MASK_MARGIN + mask.v) * s];
+  // `asked` is the view last asked for, `treeSun` the sun the crowns were last asked for.
+  let asked = null, treeSun = null, drawnView = '', sharpTimer = 0, sharpen = false;
+  let sentView = null, sentSun = '';
+  const maskH = () => H + 2 * MASK_MARGIN;
+  // Where a layer drawn for view p sits on screen: scale, then offset of its top-left corner.
+  const placeOf = (p) => {
+    const s = p.zoom / zoom;
+    return [s, viewCentreX() + (p.cx - cx) / zoom - (p.margin + p.vx) * s, viewCentreY() - (p.cy - cy) / zoom - (p.margin + p.v) * s];
   };
-  const maskCovers = () => {
-    const [s, x, y] = maskPlace();
-    return s > 0.67 && s < 1.5 && x <= 0 && y <= 0 && x + maskW() * s >= W && y + mask.bottom * s >= VB;
+  const covers = (p) => {
+    const [s, x, y] = placeOf(p);
+    return s > 0.67 && s < 1.5 && x <= 0 && y <= 0 && x + (W + 2 * p.margin) * s >= W && y + p.bottom * s >= VB;
   };
-  // Mask pixels from map metres, and the map rectangle a mask covers.
-  const maskTransform = () => { const k = 1 / mask.zoom; return [k, MASK_MARGIN + mask.vx - mask.cx * k, MASK_MARGIN + mask.v + mask.cy * k]; };
-  const maskBox = () => {
-    const z = mask.zoom;
-    return [mask.cx - (mask.vx + MASK_MARGIN) * z, mask.cy - (mask.bottom - MASK_MARGIN - mask.v) * z, mask.cx + (W - mask.vx + MASK_MARGIN) * z, mask.cy + (mask.v + MASK_MARGIN) * mask.zoom];
-  };
+  // Asks for what the view needs, once: the drawer only draws what differs from its last drawing.
+  function askLayers(sun) {
+    if (!drawer || !asked) return;
+    const sunText = `${sun} ${treeSun}`;
+    if (asked === sentView && sunText === sentSun) return;
+    sentView = asked;
+    sentSun = sunText;
+    const req = { type: 'draw', view: asked, sun, treeSun, colours: { shade: P.shade, water: P.water, bldg: P.bldg, rail: railTone() } };
+    if (drawer === worker) worker.postMessage(req); else drawer.draw(req);
+  }
 
   function drawMap() {
     if (top < 4 || !W) return;
@@ -792,25 +626,18 @@
     const moving = !sharpen && (view !== drawnView || touching());
     drawnView = view;
     const [azimuth, altitude] = dateRow.sun[slot];
-    const sun = `${azimuth} ${altitude}`;
-    let exact = mask && mask.version === mapVersion && mask.W === W && mask.H === H
-      && mask.cx === cx && mask.cy === cy && mask.zoom === zoom && mask.v === viewCentreY() && mask.vx === viewCentreX() && mask.bottom >= VB + MASK_MARGIN;
-    if (!exact && (!moving || !mask || mask.version !== mapVersion || mask.W !== W || mask.H !== H || !maskCovers())) {
-      mask = { cx, cy, zoom, v: viewCentreY(), vx: viewCentreX(), bottom: Math.min(maskH(), VB + 2 * MASK_MARGIN), W, H, version: mapVersion };
-      drawStatic();
-      drawShadows(azimuth, altitude);
-      drawTreeShade(azimuth, altitude);
-      drawTrees(azimuth);
-      maskSun = treeSun = sun;
+    const sun = [azimuth, altitude];
+    let exact = asked && asked.version === mapVersion && asked.W === W && asked.H === H
+      && asked.cx === cx && asked.cy === cy && asked.zoom === zoom && asked.v === viewCentreY() && asked.vx === viewCentreX() && asked.bottom >= VB + MASK_MARGIN;
+    if (!exact && (!moving || !asked || asked.version !== mapVersion || asked.W !== W || asked.H !== H || !covers(asked))) {
+      asked = { cx, cy, zoom, v: viewCentreY(), vx: viewCentreX(), bottom: Math.min(maskH(), VB + 2 * MASK_MARGIN), W, H, dpr, margin: MASK_MARGIN, version: mapVersion };
+      treeSun = sun;
       exact = true;
-    } else if (sun !== maskSun) {
-      drawShadows(azimuth, altitude);
-      drawTreeShade(azimuth, altitude);
-      maskSun = sun;
     }
     // The crowns' lit side follows the sun. Redrawing them costs more than a
     // frame, so it waits until the time has stopped being dragged.
-    if (sun !== treeSun && !touching()) { drawTrees(azimuth); treeSun = sun; }
+    if (!touching()) treeSun = sun;
+    askLayers(sun);
     clearTimeout(sharpTimer);
     if (!exact) sharpTimer = setTimeout(() => { sharpen = true; drawMap(); sharpen = false; }, SHARP_MS);
 
@@ -832,16 +659,16 @@
       }
       ctx.fill();
     }
-    if (TREES && altitude > 0.3) { ctx.globalAlpha = TREE_SHADE_ALPHA; paint(treeShade, P.shade); ctx.globalAlpha = 1; }
-    paint(shadowMask, P.shade);
-    if (RAILS.length) paint(railMask, railTone());
-    if (WATER.length) paint(waterMask, P.water);
-    if (BLOCKS.length || ROADS.length) paint(baseMask, P.bldg);
-    if (TREES) {
+    if (mapHas.trees && altitude > 0.3) { ctx.globalAlpha = TREE_SHADE_ALPHA; paint(layers.treeShade, P.shade); ctx.globalAlpha = 1; }
+    paint(layers.shadow, P.shade);
+    if (mapHas.rails) paint(layers.rail, railTone());
+    if (mapHas.water) paint(layers.water, P.water);
+    if (mapHas.base) paint(layers.base, P.bldg);
+    if (mapHas.trees) {
       const [dark, mid, lit] = treeTones();
-      paint(treeDark, dark);
-      paint(treeMid, mid);
-      paint(treeLit, altitude > 0.3 ? lit : mid); // no lit side after sunset
+      paint(layers.treeDark, dark);
+      paint(layers.treeMid, mid);
+      paint(layers.treeLit, altitude > 0.3 ? lit : mid); // no lit side after sunset
     }
     drawDots();
     drawHere();
@@ -859,169 +686,21 @@
   }
 
   function paint(layer, colour) {
+    const p = layer.place;
+    if (!p) return;
     if (layer.colour !== colour) {
       // Keeps each pixel's coverage and swaps its colour.
       const g = layer.g;
+      g.save();
+      g.setTransform(1, 0, 0, 1, 0, 0);
       g.globalCompositeOperation = 'source-in';
       g.fillStyle = colour;
-      g.fillRect(0, 0, maskW(), mask.bottom);
-      g.globalCompositeOperation = 'source-over';
+      g.fillRect(0, 0, layer.canvas.width, Math.ceil(p.bottom * p.dpr));
+      g.restore();
       layer.colour = colour;
     }
-    const [s, x, y] = maskPlace();
-    drawPart(ctx, layer.canvas, (-x / s) * dpr, (-y / s) * dpr, (W / s) * dpr, (VB / s) * dpr, 0, 0, W, VB);
-  }
-
-  // Buildings smaller than about a pixel are left out when zoomed far out.
-  const minArea = (z) => (z > 3 ? (0.6 * z) ** 2 : 0);
-
-  function drawShadows(azimuth, altitude) {
-    const g = shadowMask.g;
-    g.clearRect(0, 0, maskW(), maskH());
-    g.fillStyle = shadowMask.colour = P.shade;
-    const [k, ox, oy] = maskTransform();
-    if (altitude <= 0.3) {
-      // Night shades the land only: the map and the land north of it. The open
-      // water past the other edges keeps the colour of the water on the map.
-      const far = 4 * NORTH_DEPTH_M;
-      g.beginPath();
-      g.rect(ox + X0 * k, oy - Y1 * k, (X1 - X0) * k, (Y1 - Y0) * k);
-      for (const [a, b] of NORTH) {
-        g.moveTo(ox + a * k, oy - Y1 * k + 0.5);
-        g.lineTo(ox + (a - far) * k, oy - (Y1 + far) * k);
-        g.lineTo(ox + (b + far) * k, oy - (Y1 + far) * k);
-        g.lineTo(ox + b * k, oy - Y1 * k + 0.5);
-        g.closePath();
-      }
-      g.fill();
-      return;
-    }
-    const perMetre = 1 / Math.tan((altitude * Math.PI) / 180);
-    const sx = -Math.sin((azimuth * Math.PI) / 180), sy = -Math.cos((azimuth * Math.PI) / 180);
-    const [left, south, right, north] = maskBox();
-    const reach = MAX_SHADOW_M + 10;
-    const smallest = minArea(mask.zoom), hulls = mask.zoom >= HULL_ZOOM;
-    // A path per building: one path for all of them would overlap itself
-    // everywhere, which is slow to fill. Far out, each shadow is one convex
-    // polygon, the building's hull swept along the sun's direction.
-    for (const b of query(BLOCK_GRID, left - reach, south - reach, right + reach, north + reach, found)) {
-      if (b.area < smallest) continue;
-      const length = Math.min(b.height * perMetre, MAX_SHADOW_M), ex = sx * length, ey = sy * length;
-      if (length * k < 0.5) continue; // hidden under the building itself
-      if (Math.max(b.x1, b.x1 + ex) < left || Math.min(b.x0, b.x0 + ex) > right || Math.max(b.y1, b.y1 + ey) < south || Math.min(b.y0, b.y0 + ey) > north) continue;
-      g.beginPath();
-      if (hulls) sweepHull(g, b.hull ||= hullOf(b.ring), ex, ey, k, ox, oy);
-      else sweepRing(g, b.ring, ex, ey, k, ox, oy);
-      g.fill();
-    }
-  }
-
-  // Edges the sun leaves the footprint through: their sweep is the shadow's outline.
-  const leaves = (r, q, ex, ey) => {
-    const n = r.length;
-    return (r[(q + 3) % n] - r[q + 1]) * ex - (r[(q + 2) % n] - r[q]) * ey > 0;
-  };
-  // Any footprint: the swept far-side edges plus the footprint moved to the
-  // shadow's tip, all wound the same way so overlaps add up under nonzero.
-  function sweepRing(g, r, ex, ey, k, ox, oy) {
-    const n = r.length;
-    for (let q = 0; q < n; q += 2) {
-      if (!leaves(r, q, ex, ey)) continue;
-      const ax = r[q], ay = r[q + 1], bx = r[(q + 2) % n], by = r[(q + 3) % n];
-      g.moveTo(ox + ax * k, oy - ay * k);
-      g.lineTo(ox + (ax + ex) * k, oy - (ay + ey) * k);
-      g.lineTo(ox + (bx + ex) * k, oy - (by + ey) * k);
-      g.lineTo(ox + bx * k, oy - by * k);
-      g.closePath();
-    }
-    traceRing(g, r, ex, ey, k, ox, oy);
-  }
-  // A convex hull swept along (ex, ey) is convex too: far-side edges move to the
-  // tip, near-side ones stay, and the two chains join where the sides switch.
-  function sweepHull(g, r, ex, ey, k, ox, oy) {
-    const n = r.length;
-    let first = true;
-    const to = (x, y) => { if (first) { g.moveTo(ox + x * k, oy - y * k); first = false; } else g.lineTo(ox + x * k, oy - y * k); };
-    for (let q = 0; q < n; q += 2) {
-      const before = leaves(r, (q - 2 + n) % n, ex, ey), after = leaves(r, q, ex, ey);
-      const x = r[q], y = r[q + 1];
-      if (before && after) to(x + ex, y + ey);
-      else if (!before && !after) to(x, y);
-      else if (after) { to(x, y); to(x + ex, y + ey); } else { to(x + ex, y + ey); to(x, y); }
-    }
-    g.closePath();
-  }
-
-  function drawStatic() {
-    const [left, south, right, north] = maskBox();
-    const [k, ox, oy] = maskTransform(), z = mask.zoom;
-    const w = waterMask.g;
-    w.clearRect(0, 0, maskW(), maskH());
-    w.fillStyle = waterMask.colour = P.water;
-    w.beginPath();
-    for (const p of WATER) {
-      if (p.x1 < left || p.x0 > right || p.y1 < south || p.y0 > north) continue;
-      for (const ring of p.rings) traceRing(w, ring, 0, 0, k, ox, oy);
-    }
-    w.fill('evenodd');
-
-    // Railway tracks: a faint bed that joins up where tracks run side by side,
-    // then a line per track. One path, so the bed is an even tint all over.
-    const t = railMask.g;
-    t.clearRect(0, 0, maskW(), maskH());
-    t.lineCap = t.lineJoin = 'round';
-    t.strokeStyle = railMask.colour = railTone();
-    t.beginPath();
-    for (const r of query(RAIL_GRID, left, south, right, north, found)) {
-      const l = r.line;
-      t.moveTo(ox + l[0] * k, oy - l[1] * k);
-      for (let q = 2; q < l.length; q += 2) t.lineTo(ox + l[q] * k, oy - l[q + 1] * k);
-    }
-    t.globalAlpha = RAIL_BED_ALPHA;
-    t.lineWidth = Math.max(RAIL_BED_M * k, MIN_RAIL_BED_PX);
-    t.stroke();
-    t.globalAlpha = RAIL_ALPHA;
-    t.lineWidth = Math.max(RAIL_M * k, MIN_RAIL_PX);
-    t.stroke();
-    t.globalAlpha = 1;
-
-    // Streets are translucent, so they stay visible in both sun and shade.
-    // They go in solid, narrowest first, and are thinned all at once afterwards:
-    // where a street meets a wider one the two do not add up to a lighter patch.
-    const g = baseMask.g;
-    g.clearRect(0, 0, maskW(), maskH());
-    g.lineCap = g.lineJoin = 'round';
-    g.strokeStyle = g.fillStyle = baseMask.colour = P.bldg;
-    const roads = query(ROAD_GRID, left, south, right, north, found).slice();
-    for (const width of ROAD_WIDTHS) {
-      const fade = width <= 3 ? clamp((FOOTPATHS_FADE[1] - z) / (FOOTPATHS_FADE[1] - FOOTPATHS_FADE[0]), 0, 1) : 1;
-      if (!fade) continue;
-      g.globalAlpha = fade;
-      g.lineWidth = Math.max(width * k, MIN_ROAD_PX[width] ?? 1);
-      g.beginPath();
-      for (const r of roads) {
-        if (r.width !== width) continue;
-        const l = r.line;
-        g.moveTo(ox + l[0] * k, oy - l[1] * k);
-        for (let q = 2; q < l.length; q += 2) g.lineTo(ox + l[q] * k, oy - l[q + 1] * k);
-      }
-      g.stroke();
-    }
-    g.globalCompositeOperation = 'destination-out';
-    g.globalAlpha = 1 - ROAD_ALPHA;
-    g.fillRect(0, 0, maskW(), maskH());
-    g.globalCompositeOperation = 'source-over';
-    g.globalAlpha = 1;
-    // Footprints go in small batches: one huge path is slow to fill.
-    const smallest = minArea(z);
-    let batch = 0;
-    g.beginPath();
-    for (const b of query(BLOCK_GRID, left, south, right, north, found)) {
-      if (b.area < smallest) continue;
-      traceRing(g, b.ring, 0, 0, k, ox, oy);
-      if (++batch % BATCH === 0) { g.fill(); g.beginPath(); }
-    }
-    g.fill();
+    const [s, x, y] = placeOf(p);
+    drawPart(ctx, layer.canvas, (-x / s) * p.dpr, (-y / s) * p.dpr, (W / s) * p.dpr, (VB / s) * p.dpr, 0, 0, W, VB);
   }
 
   // Greens mixed from the palette, so trees follow the day into the night.
@@ -1040,137 +719,12 @@
 
   // Tracks are a tone between shade and buildings: darker than sunlit ground,
   // lighter than shade and than the ground at night, so they show on all three.
-  const railTone = () => mixHex(P.shade, P.bldg, RAIL_TONE);
-
-  const blank = (m) => { const g = m.g; g.globalCompositeOperation = 'source-over'; g.clearRect(0, 0, maskW(), maskH()); g.fillStyle = m.colour = '#000000'; return g; };
-
-  function drawTrees(azimuth) {
-    const dark = blank(treeDark), mid = blank(treeMid), lit = blank(treeLit);
-    if (!TREES) return;
-    const [left, south, right, north] = maskBox(), [k, ox, oy] = maskTransform(), z = mask.zoom, pad = 8;
-    if (z > TREE_TINT_ZOOM) {
-      // A flat tint: the piece of the ready-made picture that this mask covers.
-      const T = TREES, a = 1 / TINT_M_PER_PX;
-      // The piece of a picture (west edge x0, top edge at `top`) that this mask covers.
-      const stamp = (picture, x0, top) => drawPart(mid, picture, (left - x0) * a, (top - north) * a, (right - left) * a, (north - south) * a,
-        ox + left * k, oy - north * k, (right - left) * k, (north - south) * k);
-      if (T.tint && T.tint.ready) stamp(T.tint.canvas, T.x0, T.y0 + T.rows * T.cell);
-      if (northTint && northTint.ready && north > Y1) stamp(northTint.canvas, X0 - NORTH_SIDE_M, Y1 + NORTH_DEPTH_M);
-      return;
-    }
-    const ux = Math.sin((azimuth * Math.PI) / 180), uy = Math.cos((azimuth * Math.PI) / 180); // toward the sun
-    if (z > TREE_DETAIL_ZOOM) {
-      // Small crowns: three discs each, all rims first, so a cell is three fills.
-      treeCells(left - pad, south - pad, right + pad, north + pad, (c) => {
-        dark.beginPath(); mid.beginPath(); lit.beginPath();
-        for (let i = 0; i < c.n; i++) {
-          const r = c.r[i], X = ox + c.x[i] * k, Y = oy - c.y[i] * k, R = r * 1.05 * k;
-          dark.moveTo(X + R, Y); dark.arc(X, Y, R, 0, 7);
-          const mx = X + ux * r * 0.13 * k, my = Y - uy * r * 0.13 * k;
-          mid.moveTo(mx + R * 0.88, my); mid.arc(mx, my, R * 0.88, 0, 7);
-          const lx = X + ux * r * 0.38 * k, ly = Y - uy * r * 0.38 * k;
-          lit.moveTo(lx + R * 0.4, ly); lit.arc(lx, ly, R * 0.4, 0, 7);
-        }
-        dark.fill(); mid.fill(); lit.fill();
-      });
-    } else {
-      // Close up, north to south: each crown's rim is cut out of the bodies and
-      // lit patches behind it, so overlapping trees stay apart.
-      // Small crowns are drawn from every other point of their outline.
-      const outline = (g, shape, X, Y, R) => {
-        const step = R < 6 ? 4 : 2;
-        g.beginPath();
-        g.moveTo(X + shape[0] * R, Y - shape[1] * R);
-        for (let q = step; q < shape.length; q += step) g.lineTo(X + shape[q] * R, Y - shape[q + 1] * R);
-        g.closePath();
-      };
-      treeCells(left - pad, south - pad, right + pad, north + pad, (c) => {
-        for (let i = c.n - 1; i >= 0; i--) { // stored south to north within a cell
-          const r = c.r[i], X = ox + c.x[i] * k, Y = oy - c.y[i] * k, R = r * 1.05 * k, shape = TREE_SHAPES[c.shape[i]];
-          outline(dark, shape, X, Y, R); dark.fill();
-          for (const g of [mid, lit]) { g.globalCompositeOperation = 'destination-out'; outline(g, shape, X, Y, R); g.fill(); g.globalCompositeOperation = 'source-over'; }
-          outline(mid, shape, X + ux * r * 0.13 * k, Y - uy * r * 0.13 * k, R * 0.88); mid.fill();
-          outline(lit, TREE_SHAPES[(c.shape[i] + 7) % TREE_SHAPE_COUNT], X + ux * r * 0.38 * k, Y - uy * r * 0.38 * k, R * 0.4); lit.fill();
-        }
-      });
-    }
-    // Buildings stand above the trees.
-    for (const g of [dark, mid, lit]) {
-      g.globalCompositeOperation = 'destination-out';
-      let batch = 0;
-      g.beginPath();
-      for (const b of query(BLOCK_GRID, left, south, right, north, found)) {
-        traceRing(g, b.ring, 0, 0, k, ox, oy);
-        if (++batch % BATCH === 0) { g.fill(); g.beginPath(); }
-      }
-      g.fill();
-      g.globalCompositeOperation = 'source-over';
-    }
-  }
-
-  // Sun flecks: a tile of random dots, repeated across the shade and cut out of it.
-  let flecks = null;
-  function fleckPattern(g) {
-    if (flecks === null) {
-      flecks = false;
-      try {
-        const size = FLECK_TILE_M * FLECK_PX_PER_M, tile = document.createElement('canvas');
-        tile.width = tile.height = size;
-        const t = tile.getContext('2d');
-        for (let n = 0; n < 42; n++) {
-          const x = Math.random() * size, y = Math.random() * size, r = (0.75 + Math.random() * 0.85) * FLECK_PX_PER_M;
-          for (const dx of [-size, 0, size]) for (const dy of [-size, 0, size]) { t.beginPath(); t.arc(x + dx, y + dy, r, 0, 7); t.fill(); }
-        }
-        const pattern = g.createPattern(tile, 'repeat');
-        if (pattern && pattern.setTransform) flecks = pattern;
-      } catch { /* shade without flecks */ }
-    }
-    return flecks;
-  }
-
-  function drawTreeShade(azimuth, altitude) {
-    const g = blank(treeShade);
-    if (!TREES || altitude <= 0.3 || mask.zoom > TREE_TINT_ZOOM) return;
-    const perMetre = 1 / Math.tan((altitude * Math.PI) / 180);
-    const sx = -Math.sin((azimuth * Math.PI) / 180), sy = -Math.cos((azimuth * Math.PI) / 180);
-    const [left, south, right, north] = maskBox(), [k, ox, oy] = maskTransform();
-    // The crown hangs in the air, so its shade is the crown slid along the
-    // ground: one thick round-ended stroke. Crowns of a similar size share a
-    // stroke width, which keeps a cell to a handful of strokes.
-    g.lineCap = 'round';
-    g.strokeStyle = '#000000';
-    treeCells(left - TREE_SHADE_M, south - TREE_SHADE_M, right + TREE_SHADE_M, north + TREE_SHADE_M, (c) => {
-      for (let size = 0; size < TREE_SHADE_SIZES; size++) {
-        let any = false;
-        for (let i = 0; i < c.n; i++) {
-          const r = c.r[i];
-          if (Math.min(TREE_SHADE_SIZES - 1, Math.floor((r - 2) / 0.9)) !== size) continue;
-          if (!any) { g.beginPath(); g.lineWidth = 2 * (2.45 + size * 0.9) * k; any = true; }
-          const far = Math.min(clamp((r - 1.3) / 0.26, 4, 25) * perMetre, TREE_SHADE_M), near = far / 2;
-          g.moveTo(ox + (c.x[i] + sx * near) * k, oy - (c.y[i] + sy * near) * k);
-          g.lineTo(ox + (c.x[i] + sx * far) * k, oy - (c.y[i] + sy * far) * k);
-        }
-        if (any) g.stroke();
-      }
-    });
-    // Flecks are only worth their cost where they can be seen.
-    const pattern = mask.zoom <= TREE_FLECK_ZOOM ? fleckPattern(g) : null;
-    if (pattern) {
-      const s = k / FLECK_PX_PER_M;
-      pattern.setTransform(new DOMMatrix([s, 0, 0, s, ox, oy]));
-      g.globalCompositeOperation = 'destination-out';
-      g.fillStyle = pattern;
-      g.fillRect(0, 0, maskW(), maskH());
-      g.globalCompositeOperation = 'source-over';
-      g.fillStyle = '#000000';
-    }
-  }
-
-  function traceRing(g, r, ex, ey, k, ox, oy) {
-    g.moveTo(ox + (r[0] + ex) * k, oy - (r[1] + ey) * k);
-    for (let q = 2; q < r.length; q += 2) g.lineTo(ox + (r[q] + ex) * k, oy - (r[q + 1] + ey) * k);
-    g.closePath();
-  }
+  let rail = { key: '', value: '' };
+  const railTone = () => {
+    const key = P.shade + P.bldg;
+    if (rail.key !== key) rail = { key, value: mixHex(P.shade, P.bldg, RAIL_TONE) };
+    return rail.value;
+  };
 
   // Dots shrink as the map zooms out, so a dense area stays a scatter, not a blob.
   const dotScale = () => clamp(Math.sqrt(DEFAULT_ZOOM / zoom), 0.42, 1);
@@ -2984,12 +2538,10 @@
     canvas.width = W * dpr;
     canvas.height = H * dpr;
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-    for (const m of MASKS) {
-      m.canvas.width = maskW() * dpr;
-      m.canvas.height = maskH() * dpr;
-      m.g.setTransform(dpr, 0, 0, dpr, 0, 0);
-    }
-    mask = null;
+    asked = null;
+    barWidths = null;
+    // A window that turns wide hands the drawing to a worker.
+    if (wide && layersStarted && !worker && workerReady) startWorker();
     renderTrack();
     cx = cxTarget = clampCx(cxTarget);
     cy = cyTarget = clampCy(cyTarget);
@@ -3012,9 +2564,9 @@
   new ResizeObserver(() => { if (app.clientWidth !== W || app.clientHeight !== H) layout(); }).observe(app);
   WIDE.addEventListener('change', () => { openDrinks(false); layout(); viewSettled(); if (priceBar) { if (wide) renderPrices(); else closePrices(); } markCard(); renderList(); });
   // The time bar changes width when the price card comes and goes.
-  new ResizeObserver(() => { if (wide) { renderTrack(); placeHandle(); } }).observe(timebar);
+  new ResizeObserver(() => { if (wide) { barWidths = null; renderTrack(); placeHandle(); } }).observe(timebar);
   if (document.fonts && document.fonts.ready) document.fonts.ready.then(() => { marksKey = pickedKey = ''; renderList(); drawMap(); });
-  requestAnimationFrame(() => setTimeout(() => loadMap().then(loadTrees), 0));
+  requestAnimationFrame(() => setTimeout(startLayers, 0));
 
   fromServer('terracer-sunshine', (days) => {
     for (const [day, digits] of Object.entries(days)) MEASURED.set(day, decodeSky(digits));

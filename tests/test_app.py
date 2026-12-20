@@ -234,13 +234,17 @@ def test_app_module_defines_app(tmp_path, monkeypatch):
     venue = _payload()["bars"][0]["id"]
     assert m.BOOK.submit(venue, "beer", 750, "visit")[0] == "report"
     assert m.BOOK.snapshot() == {venue: {"beer": m.BOOK.current(venue, "beer")}}
-    assert (WWW / "terracer.js").exists() and (WWW / "terracer.css").exists()
+    assert all((WWW / name).exists() for name in ("terracer.js", "terracer.css", "terracer-layers.js"))
     head = "".join(str(dep.head) for dep in m.app_ui.render()["dependencies"])
     assert 'name="format-detection" content="telephone=no"' in head
     assert m.MAP_URL.endswith(m.MAP_FILE + "?v=" + m.hashlib.md5(m.D.map_json().encode()).hexdigest()[:8])
     assert f'data-map="{m.MAP_URL}"' in str(m.app_ui)
     assert m.TREES_URL.endswith(m.TREES_FILE + "?v=" + m.hashlib.md5(m.D.trees_json().encode()).hexdigest()[:8])
     assert f'data-trees="{m.TREES_URL}"' in str(m.app_ui)
+    # The layer drawer is a page script (for phones) and the worker's script (for wide windows).
+    page = str(m.app_ui)
+    assert 'data-layers="terracer-layers.js?v=' in page
+    assert page.index('src="terracer-layers.js?v=') < page.index('src="terracer.js?v=')
 
 
 def test_trees_round_trip_three_characters_each():
