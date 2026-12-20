@@ -600,6 +600,7 @@ def test_overrides_read_points_outlines_and_lists(tmp_path):
         "terrace_outlines": [{"id": "b", "outline": [[60.1, 24.9], [60.1, 24.91], [60.11, 24.9]]}],
         "hours": [{"osm_id": "node/3", "hours": "Mo-Su 12:00-23:00", "source": "https://example.org", "checked": "2026-12-11"}],
         "names": [{"osm_id": "node/4", "name": "New Place", "was": "Old Place"}],
+        "addresses": [{"osm_id": "node/5", "address": "Malminkatu 22, 00100 Helsinki", "source": "https://example.org"}],
     }))
     overrides = load_overrides(path)
     assert overrides.excluded_osm_ids == {"node/1"} and overrides.included_osm_ids == {"way/2"}
@@ -607,6 +608,7 @@ def test_overrides_read_points_outlines_and_lists(tmp_path):
     assert overrides.terrace_outlines == {"b": [(24.9, 60.1), (24.91, 60.1), (24.9, 60.11)]}  # (lon, lat)
     assert overrides.hours == {"node/3": "Mo-Su 12:00-23:00"}
     assert overrides.names == {"node/4": "New Place"}
+    assert overrides.addresses == {"node/5": "Malminkatu 22, 00100 Helsinki"}
 
 
 def test_hours_set_by_hand_replace_the_osm_tag():
@@ -626,6 +628,20 @@ def test_hours_set_by_hand_replace_the_osm_tag():
     }
     assert rows["node/3"]["hours_text"] == "Mo-Su 10:00-20:00"
     assert report["hours_by_hand"] == by_hand
+
+
+def test_addresses_set_by_hand_replace_the_osm_tags():
+    payload = {"elements": [
+        node(1, "No address", 60.168, 24.94),
+        node(2, "Wrong address", 60.17, 24.94, **{"addr:street": "Väärä katu", "addr:housenumber": "1"}),
+        node(3, "Left alone", 60.172, 24.94, **{"addr:street": "Oikea katu", "addr:housenumber": "2"}),
+    ]}
+    by_hand = {"node/1": "Malminkatu 22, 00100 Helsinki", "node/2": "Fredrikinkatu 5, 00120 Helsinki"}
+    out, _ = fv.build(EMPTY, payload, AREA, addresses=by_hand)
+    rows = {f["properties"]["osm_id"]: f["properties"] for f in out["features"]}
+    assert rows["node/1"]["address"] == "Malminkatu 22, 00100 Helsinki"
+    assert rows["node/2"]["address"] == "Fredrikinkatu 5, 00120 Helsinki"
+    assert rows["node/3"]["address"] == "Oikea katu 2"
 
 
 def test_a_venue_renamed_by_hand_gets_the_new_name_and_a_new_id():

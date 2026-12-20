@@ -48,7 +48,7 @@ pixi shell            # Enter the environment shell
 - `data/terraces.geojson` - terrace locations + metadata (`source` is `curated` or `osm`)
 - `data/terrace_polygons.geojson` - terrace permit polygons matched to venues (city WFS)
 - `data/venue_area.geojson` - outline of the covered area
-- `data/venue_overrides.json` - hand-made corrections: OSM venues to leave out, to add or to rename, opening hours OSM lacks, and where a venue's terrace really is
+- `data/venue_overrides.json` - hand-made corrections: OSM venues to leave out, to add or to rename, opening hours and street addresses OSM lacks, and where a venue's terrace really is
 - `supabase/migrations/` - the tables and views for visitor prices, happy hours, closure reports and the usage log, applied by Supabase's GitHub link when `main` is pushed
 - `Dockerfile`, `deploy/` - the app's container image, and how a server runs it behind Caddy (`compose.yaml`, `Caddyfile`, `update.sh`); see `DEPLOY.md`
 - `tests/` - test suites
