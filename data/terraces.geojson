@@ -8031,6 +8031,29 @@
     {
       "type": "Feature",
       "properties": {
+        "id": "wanha_kettu",
+        "name": "Wanha kettu",
+        "address": null,
+        "maps_url": "https://www.google.com/maps/search/?api=1&query=60.1674928,24.9296613",
+        "amenity": "pub",
+        "hours_text": "Mo-Tu 09:00-01:00; We-Sa 09:00-02:00; Su 09:00-01:00",
+        "hours_json": "{\"Mon\":[540,60],\"Tue\":[540,60],\"Wed\":[540,120],\"Thu\":[540,120],\"Fri\":[540,120],\"Sat\":[540,120],\"Sun\":[540,60]}",
+        "source": "osm",
+        "osm_id": "node/1378064350",
+        "basis": "listed",
+        "level": null
+      },
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          24.9296613,
+          60.1674928
+        ]
+      }
+    },
+    {
+      "type": "Feature",
+      "properties": {
         "id": "william_k",
         "name": "William K",
         "address": "Mannerheimintie 72, 00250 Helsinki",

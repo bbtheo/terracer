@@ -59,7 +59,8 @@
     {"osm_id": "node/603811843", "name": "Fellows", "reason": "summer terrace (MyHelsinki)"},
     {"osm_id": "node/1516623674", "name": "William K Mannerheimintie", "reason": "terrace (own Raflaamo page)"},
     {"osm_id": "node/1387141291", "name": "Malt & Wine", "reason": "terrace (own Raflaamo page)"},
-    {"osm_id": "node/610392060", "name": "Viisi Penniä", "reason": "sunny terrace (MyHelsinki); just outside the covered area"}
+    {"osm_id": "node/610392060", "name": "Viisi Penniä", "reason": "sunny terrace (MyHelsinki); just outside the covered area"},
+    {"osm_id": "node/1378064350", "name": "Wanha kettu", "reason": "street terrace in the parking lane on Malminkatu, asked for by name; on the city's aerial photos from 2021 to 2026"}
   ],
   "hours": [
     {"osm_id": "node/1378007287", "name": "Café Berry", "hours": "Mo-Th 09:00-21:00; Fr,Sa 09:00-23:00; Su 10:00-18:00", "source": "https://www.timeout.com/fi/helsinki/ravintolat/helsingin-parhaat-kahvilat", "checked": "2026-12-11", "note": "article of 22 January 2026"},
@@ -148,6 +149,7 @@
     {"id": "runar", "outline": [ [ 60.166363, 24.948804 ], [ 60.166363, 24.949034 ], [ 60.166155, 24.949049 ], [ 60.16615, 24.948891 ], [ 60.166212, 24.948883 ], [ 60.166212, 24.948819 ] ], "note": "Hotel F6's open-air courtyard garden behind the street wing, where the bar serves in summer (the hotel's page); from the city's building footprints, checked on the 2024 aerial photo"},
     {"id": "pub_ludvig", "outline": [ [ 60.166095, 24.945303 ], [ 60.166022, 24.945311 ], [ 60.166017, 24.945272 ], [ 60.165987, 24.945274 ], [ 60.165991, 24.945476 ], [ 60.166009, 24.945514 ], [ 60.166101, 24.945503 ] ], "note": "the open yard inside the pub's own building at Korkeavuorenkatu 30 / Ludviginkatu 1 ('sisäpihan terassi', own site), from the city's building footprints; which part of the yard holds the tables is not known"},
     {"id": "meriterassi_carmel", "outline": [ [ 60.161668, 24.923098 ], [ 60.161547, 24.923369 ], [ 60.161514, 24.923308 ], [ 60.161635, 24.923038 ] ], "note": "the deck of the fishing boat moored at the Sillilaituri pier, where Google Maps puts it; traced on the city's 2024 aerial photo"},
-    {"id": "bar_jan_mayen", "outline": [ [ 60.171795, 24.961642 ], [ 60.171795, 24.961829 ], [ 60.171735, 24.96183 ], [ 60.171735, 24.961936 ], [ 60.171631, 24.961936 ], [ 60.171631, 24.961815 ], [ 60.171555, 24.961801 ], [ 60.171559, 24.96165 ] ], "note": "the schooner's deck and the tables on the pier beside it at Halkolaituri, where Google Maps and the city map put it (its own site's pin is 50 m south, by a kiosk); traced on the city's 2024 aerial photo"}
+    {"id": "bar_jan_mayen", "outline": [ [ 60.171795, 24.961642 ], [ 60.171795, 24.961829 ], [ 60.171735, 24.96183 ], [ 60.171735, 24.961936 ], [ 60.171631, 24.961936 ], [ 60.171631, 24.961815 ], [ 60.171555, 24.961801 ], [ 60.171559, 24.96165 ] ], "note": "the schooner's deck and the tables on the pier beside it at Halkolaituri, where Google Maps and the city map put it (its own site's pin is 50 m south, by a kiosk); traced on the city's 2024 aerial photo"},
+    {"id": "wanha_kettu", "outline": [ [ 60.167581, 24.929535 ], [ 60.167559, 24.929713 ], [ 60.167547, 24.929706 ], [ 60.167567, 24.929528 ] ], "note": "the deck in the parking lane in front of Malminkatu 22, roofed since 2024; traced on the city's 2024 aerial photo and checked against 2022 and 2025"}
   ]
 }
