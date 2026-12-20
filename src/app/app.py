@@ -90,7 +90,12 @@ app_ui = ui.TagList(
         ui.tags.link(rel="stylesheet", href=_asset("terracer.css")),
     ),
     ui.div(id="app"),
-    ui.tags.script(ui.HTML(D.payload_json()), id="terracer-data", type="application/json", data_map=MAP_URL, data_trees=TREES_URL),
+    ui.tags.script(
+        ui.HTML(D.payload_json()), id="terracer-data", type="application/json",
+        data_map=MAP_URL, data_trees=TREES_URL, data_layers=_asset("terracer-layers.js"),
+    ),
+    # The map's layers are drawn by terracer-layers.js: in the page, or in a worker on a wide window.
+    ui.tags.script(src=_asset("terracer-layers.js")),
     ui.tags.script(src=_asset("terracer.js")),
 )
 
