@@ -97,6 +97,7 @@ class Venue:
     hours_reason: str | None = None
     also_osm_ids: list[str] = field(default_factory=list)  # collapsed duplicates
     basis: str | None = None
+    address: str | None = None  # set by hand, in place of OSM's address tags
 
     @property
     def all_osm_ids(self) -> list[str]:
@@ -405,7 +406,7 @@ def venue_feature(venue: Venue, venue_id: str) -> dict:
     props = {
         "id": venue_id,
         "name": venue.name,
-        "address": format_address(venue.tags),
+        "address": venue.address or format_address(venue.tags),
         "maps_url": maps_url(lat, lon),
         "amenity": venue.amenity,
         "hours_text": venue.tags.get("opening_hours"),
@@ -446,6 +447,13 @@ def set_hours_by_hand(venues: list[Venue], hours: dict[str, str]) -> None:
     for venue in venues:
         if venue.osm_id in hours:
             venue.tags = {**venue.tags, "opening_hours": hours[venue.osm_id]}
+
+
+def set_addresses_by_hand(venues: list[Venue], addresses: dict[str, str]) -> None:
+    """Put the hand-checked addresses from the overrides file in place of OSM's."""
+    for venue in venues:
+        if venue.osm_id in addresses:
+            venue.address = addresses[venue.osm_id]
 
 
 def read_hours(venues: list[Venue]) -> None:
@@ -541,11 +549,13 @@ def build(
     included: frozenset[str] = frozenset(),
     hours: dict[str, str] | None = None,
     names: dict[str, str] | None = None,
+    addresses: dict[str, str] | None = None,
 ) -> tuple[dict, dict]:
     """(new FeatureCollection, report) from the current file, an Overpass
     payload, the live terrace permits and the venue ids that have a permit
-    polygon on disk. `hours` are opening hours set by hand and `names` the
-    names of venues that changed hands, both by OSM id."""
+    polygon on disk. `hours` are opening hours set by hand, `names` the names
+    of venues that changed hands and `addresses` street addresses set by hand,
+    all by OSM id."""
     features = collection.get("features", [])
     curated = [f for f in features if f["properties"].get("source", "curated") == "curated"]
     previous_osm = {
@@ -557,6 +567,7 @@ def build(
     candidates = elements_to_venues(payload.get("elements", []), area, included)
     renamed = rename_by_hand(candidates, names or {})
     set_hours_by_hand(candidates, hours or {})
+    set_addresses_by_hand(candidates, addresses or {})
     read_hours(candidates)
     candidates, collapsed = collapse_duplicates(candidates)
     candidates, merged, near = drop_curated_matches(candidates, curated_bars(curated))
@@ -748,7 +759,7 @@ def main() -> int:
     permits = within_area(load_permits(args.permits_input, args.save_permits), area)
     out, report = build(
         collection, payload, area, permits, polygon_terrace_ids(pathlib.Path(args.polygons)), overrides.included_osm_ids,
-        overrides.hours, overrides.names,
+        overrides.hours, overrides.names, overrides.addresses,
     )
     write_collection(out, path)
     print_report(report)

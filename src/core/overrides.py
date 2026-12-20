@@ -15,6 +15,8 @@ on a square the seating is. This file records what local knowledge adds:
   for a place that changed hands while OSM still has the old one. `was` keeps
   the old name for the reader. The venue gets a new id from the new name, so
   prices reported for the old place do not carry over.
+- `addresses`: a venue's street address (`osm_id`, `address`), for venues OSM
+  gives none for or gets wrong. It replaces the one made from OSM's tags.
 - `terrace_points`: where a venue's terrace is, by venue `id`. The sun/shade
   rays start there instead of from the venue's own point or permit outline.
 - `terrace_outlines`: the whole terrace, as corners (`[lat, lon]`, in order)
@@ -40,6 +42,7 @@ class Overrides(NamedTuple):
     terrace_outlines: dict[str, list[tuple[float, float]]] = {}  # venue id -> corners as (lon, lat)
     hours: dict[str, str] = {}  # osm id -> opening hours in OSM syntax
     names: dict[str, str] = {}  # osm id -> the venue's name now
+    addresses: dict[str, str] = {}  # osm id -> street address
 
 
 def load_overrides(path: pathlib.Path | str = DEFAULT_OVERRIDES_PATH) -> Overrides:
@@ -57,4 +60,5 @@ def load_overrides(path: pathlib.Path | str = DEFAULT_OVERRIDES_PATH) -> Overrid
         },
         {entry["osm_id"]: entry["hours"] for entry in data.get("hours", [])},
         {entry["osm_id"]: entry["name"] for entry in data.get("names", [])},
+        {entry["osm_id"]: entry["address"] for entry in data.get("addresses", [])},
     )

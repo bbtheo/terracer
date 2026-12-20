@@ -116,13 +116,17 @@
     {"osm_id": "node/5527479019", "name": "Wino", "hours": "Tu-Th 16:00-22:00; Fr,Sa 16:00-24:00; Su,Mo off", "source": "https://www.wino.fi/", "checked": "2026-12-19", "note": "Google Maps agrees; OSM has older hours"},
     {"osm_id": "node/5520161122", "name": "Holiday Bar", "hours": "Tu-Th 17:00-22:00; Fr 17:00-04:00; Sa 14:00-04:00; Su,Mo off", "source": "https://holiday-bar.fi/", "checked": "2026-12-19", "note": "the site's footer, which Google Maps matches; another block on the site says Wednesday and Thursday 16-22 and Friday and Saturday from 16 'until late'"},
     {"osm_id": "node/7669134971", "name": "Bar Llamas", "hours": "Tu-Sa 16:00-02:00; Su,Mo off", "source": "Google Maps", "checked": "2026-12-19", "note": "the bar's Facebook page agrees"},
-    {"osm_id": "node/1377250654", "name": "Hemingway's Hietalahti", "hours": "Mo-Th 14:00-23:00; Fr,Sa 14:00-02:00; Su off", "source": "https://www.tulikuuma.fi/ravintolat/hemingways-hietalahti/", "checked": "2026-12-19", "note": "the operator's page; Google Maps agrees; OSM has none"}
+    {"osm_id": "node/1377250654", "name": "Hemingway's Hietalahti", "hours": "Mo-Th 14:00-23:00; Fr,Sa 14:00-02:00; Su off", "source": "https://www.tulikuuma.fi/ravintolat/hemingways-hietalahti/", "checked": "2026-12-19", "note": "the operator's page; Google Maps agrees; OSM has none"},
+    {"osm_id": "node/1378064350", "name": "Wanha kettu", "hours": "Mo-Sa 12:00-02:00; Su 12:00-24:00", "source": "https://www.wanhakettu.fi/", "checked": "2026-12-20", "note": "the Finnish page's opening hours box; its footer has Su,Mo 12-24, Tu-Th 12-01 and Fr,Sa 12-02, and the English page and OSM have Su-Tu 09-01 and We-Sa 09-02"}
   ],
   "names": [
     {"osm_id": "node/673606089", "name": "Vigos Trattoria", "was": "Aperitivo by Alfons", "source": "https://vigos.fi/", "checked": "2026-12-11", "note": "Google Maps has Restaurant Vigos Trattoria at Vuorimiehenkatu 18 and no Aperitivo by Alfons"},
     {"osm_id": "node/5416330921", "name": "Cafe Anh", "was": "Noah Cafe", "source": "Google Maps", "checked": "2026-12-11", "note": "Google Maps has Cafe Anh - Vietnamilainen ruoka at Hämeentie 30 and no Noah Cafe"},
     {"osm_id": "node/9181091976", "name": "Bar Petiit", "was": "Viinibaari Klein", "source": "https://app.kaljapp.fi/bar/bar-petiit", "checked": "2026-12-18", "note": "every current listing (Kaljapp, Falstaff, InTravel) has the natural-wine bar Bar Petiit at Suvannontie 17 and none has Klein"},
     {"osm_id": "node/119228575", "name": "Bar Femton", "was": "Backas Bar", "source": "https://www.myhelsinki.fi/places/bar-femton/", "checked": "2026-12-18", "note": "renamed about four years ago; listings and reviews all use Bar Femton at Mäkelänkatu 15"}
+  ],
+  "addresses": [
+    {"osm_id": "node/1378064350", "name": "Wanha kettu", "address": "Malminkatu 22, 00100 Helsinki", "source": "https://www.wanhakettu.fi/", "checked": "2026-12-20", "note": "OSM has no street address for it"}
   ],
   "terrace_points": [
     {"id": "green_hippo_cafe", "lat": 60.161764, "lon": 24.940168, "note": "under the cafe's parasols on the square, as seen in the city's 2024 aerial photo"},
