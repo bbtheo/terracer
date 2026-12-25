@@ -31,7 +31,10 @@ import sunshine  # noqa: E402
 import usage  # noqa: E402
 
 WWW = Path(__file__).resolve().parent / "www"
-FONT_URL = "https://fonts.googleapis.com/css2?family=Nunito:wght@600;700;800&display=swap"
+# The page's font comes from here too, so no visitor's address goes to a font
+# host and a slow one cannot hold the page up. terracer.css names the files with
+# this version, which stands in for the content hash other files get.
+FONT = "nunito-latin.woff2?v=32"
 
 
 def _asset(name: str, folder: Path = WWW) -> str:
@@ -85,8 +88,7 @@ app_ui = ui.TagList(
         ui.tags.meta(name="viewport", content="width=device-width, initial-scale=1, viewport-fit=cover"),
         # Otherwise iOS Safari turns the row of hour labels into a phone-number link.
         ui.tags.meta(name="format-detection", content="telephone=no"),
-        ui.tags.link(rel="preconnect", href="https://fonts.gstatic.com", crossorigin=""),
-        ui.tags.link(rel="stylesheet", href=FONT_URL),
+        ui.tags.link(rel="preload", href=FONT, type="font/woff2", crossorigin="", **{"as": "font"}),
         ui.tags.link(rel="stylesheet", href=_asset("terracer.css")),
     ),
     ui.div(id="app"),
@@ -125,6 +127,7 @@ SUGGEST_LIMITS = prices.Limits(per_visit=prices.SUGGEST_PER_VISIT, per_window=pr
 BOOK = prices.PriceBook(STORE, VENUES, limits=LIMITS)
 HOURS = prices.HappyHourBook(STORE, VENUES, limits=LIMITS)
 DAY_S = 86400
+NOT_SAVED = "Could not save that, try again"
 
 
 def _forget_old_suggestions() -> None:
@@ -186,38 +189,48 @@ def server(input, output, session):
             await log([usage.row(visit, name, detail, time.time()) for name, detail in logs])
         except Exception as error:
             print(f"Could not save a report: {error}", file=sys.stderr)
-            reply = {"venue": sent.get("venue") if isinstance(sent, dict) else None, "errors": {"all": "Could not save that, try again"}}
+            reply = {"venue": sent.get("venue") if isinstance(sent, dict) else None, "errors": {"all": NOT_SAVED}}
         await session.send_custom_message("terracer-report", reply)
 
     @reactive.effect
     @reactive.event(input.terracer_closed)
     async def save_closed():
-        """A visitor says a venue has closed for good, or takes it back: {venue, closed}."""
+        """A visitor says a venue has closed for good, or takes it back: {venue, closed}.
+        The page says so only once the answer, the same with any `error`, is in."""
         sent = input.terracer_closed()
         sent = sent if isinstance(sent, dict) else {}
+        reply = {"venue": sent.get("venue"), "closed": sent.get("closed")}
         try:
             await asyncio.to_thread(prices.report_closed, STORE, VENUES, LIMITS, sent.get("venue"), sent.get("closed"), visit, time.time())
-            await log([usage.row(visit, "closed", {"venue": sent["venue"], "closed": sent["closed"]}, time.time())])
-        except prices.Rejected:
-            pass
+        except prices.Rejected as error:
+            reply["error"] = str(error)
         except Exception as error:
             print(f"Could not save a closure report: {error}", file=sys.stderr)
+            reply["error"] = NOT_SAVED
+        await session.send_custom_message("terracer-closed", reply)
+        if "error" not in reply:
+            await log([usage.row(visit, "closed", {"venue": sent["venue"], "closed": sent["closed"]}, time.time())])
 
     @reactive.effect
     @reactive.event(input.terracer_suggest)
     async def save_suggestion():
-        """A visitor names a drink the card does not list, and may say what it costs: {venue, name, cents}."""
+        """A visitor names a drink the card does not list, and may say what it costs: {venue, name, cents}.
+        The page gives thanks only once the answer, {venue} with any `error`, is in."""
         sent = input.terracer_suggest()
         sent = sent if isinstance(sent, dict) else {}
+        reply = {"venue": sent.get("venue")}
         try:
             await asyncio.to_thread(
                 prices.suggest_drink, STORE, VENUES, SUGGEST_LIMITS, sent.get("venue"), sent.get("name"), visit, time.time(), sent.get("cents")
             )
-            await log([usage.row(visit, "suggest", {"venue": sent["venue"], "priced": sent.get("cents") is not None}, time.time())])
-        except prices.Rejected:
-            pass
+        except prices.Rejected as error:
+            reply["error"] = str(error)
         except Exception as error:
             print(f"Could not save a suggested drink: {error}", file=sys.stderr)
+            reply["error"] = NOT_SAVED
+        await session.send_custom_message("terracer-suggest", reply)
+        if "error" not in reply:
+            await log([usage.row(visit, "suggest", {"venue": sent["venue"], "priced": sent.get("cents") is not None}, time.time())])
 
     @reactive.effect
     @reactive.event(input.terracer_events)
@@ -235,3 +248,5 @@ def server(input, output, session):
 
 
 app = App(app_ui, server, static_assets=STATIC)
+# Shiny renders the page once, here, and has no way to say which language it is in.
+app.ui["html"] = app.ui["html"].replace("<html>", '<html lang="en">', 1)
