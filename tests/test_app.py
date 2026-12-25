@@ -8,10 +8,12 @@ from __future__ import annotations
 
 import importlib.util
 import json
+import re
 from datetime import date
 from pathlib import Path
 
 import pandas as pd
+import pytest
 
 REPO = Path(__file__).resolve().parents[1]
 APP_PATH = REPO / "src" / "app" / "app.py"
@@ -223,10 +225,68 @@ def test_payload_json_is_safe_in_a_script_tag():
     assert len(json.loads(text)["bars"]) == len(_payload()["bars"])
 
 
-def test_app_module_defines_app(tmp_path, monkeypatch):
-    monkeypatch.delenv("SUPABASE_URL", raising=False)
-    monkeypatch.setenv("TERRACER_DB", str(tmp_path / "terracer.sqlite"))
-    m = _load("terracer_app", APP_PATH)
+@pytest.fixture(scope="module")
+def web(tmp_path_factory):
+    """The app module, with a database of its own and no call for recent sunshine."""
+    with pytest.MonkeyPatch.context() as patch:
+        patch.delenv("SUPABASE_URL", raising=False)
+        patch.setenv("TERRACER_DB", str(tmp_path_factory.mktemp("app") / "terracer.sqlite"))
+        module = _load("terracer_app", APP_PATH)
+        patch.setattr(module.sunshine, "recent_days", lambda history: {})
+        yield module
+
+
+def test_page_says_its_language_and_asks_no_one_else_for_anything(web):
+    from starlette.testclient import TestClient
+
+    client = TestClient(web.app)
+    page = client.get("/").text
+    assert page.count("<html") == 1 and '<html lang="en">' in page
+    # The page reloads only after asking for this, so that it never gives way to an error page.
+    assert client.head("/").status_code == 200
+    head = page[: page.index("<body")]
+    assert not re.findall(r'(?:href|src)="(?:https?:)?//[^"]*', head)
+    # The font is served from here, and the preload is for the very file the styles name.
+    css = (WWW / "terracer.css").read_text(encoding="utf-8")
+    assert "//" not in "".join(re.findall(r"url\(([^)]*)\)", css))
+    fonts = re.findall(r"url\((nunito-[^)]*)\)", css)
+    assert len(fonts) == 3 and web.FONT in fonts and f'href="{web.FONT}"' in head
+    for url in fonts:
+        assert client.get("/" + url).content[:4] == b"wOF2"
+
+
+def _ask(web, name, value):
+    """Send one message as the page does and return the server's answer to it."""
+    from starlette.testclient import TestClient
+
+    with TestClient(web.app).websocket_connect("/websocket/") as socket:
+        socket.send_json({"method": "init", "data": {}})
+        socket.send_json({"method": "update", "data": {name: value}})
+        while True:
+            custom = socket.receive_json().get("custom", {})
+            if name.replace("_", "-") in custom:
+                return custom[name.replace("_", "-")]
+
+
+def test_closures_and_suggestions_are_answered(web, monkeypatch):
+    # The page thanks for these, and says a venue is gone, only on such an answer.
+    venue = _payload()["bars"][0]["id"]
+    assert _ask(web, "terracer_closed", {"venue": venue, "closed": True}) == {"venue": venue, "closed": True}
+    assert "error" in _ask(web, "terracer_closed", {"venue": "nowhere", "closed": True})
+    assert _ask(web, "terracer_suggest", {"venue": venue, "name": "Mead", "cents": 850}) == {"venue": venue}
+    assert "error" in _ask(web, "terracer_suggest", {"venue": venue, "name": " "})
+
+    def fail(row):
+        raise OSError("no database")
+
+    monkeypatch.setattr(web.STORE, "add_closure", fail)
+    monkeypatch.setattr(web.STORE, "add_suggestion", fail)
+    assert _ask(web, "terracer_closed", {"venue": venue, "closed": True})["error"] == web.NOT_SAVED
+    assert _ask(web, "terracer_suggest", {"venue": venue, "name": "Mead"})["error"] == web.NOT_SAVED
+
+
+def test_app_module_defines_app(web):
+    m = web
     from shiny import App
 
     assert isinstance(m.app, App)
