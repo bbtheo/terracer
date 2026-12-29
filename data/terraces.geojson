@@ -7985,6 +7985,29 @@
     {
       "type": "Feature",
       "properties": {
+        "id": "vivians_kallio",
+        "name": "Vivian's Kallio",
+        "address": "Kustaankatu 4, 00500 Helsinki",
+        "maps_url": "https://www.google.com/maps/search/?api=1&query=60.1878241,24.9558858",
+        "amenity": "bar",
+        "hours_text": null,
+        "hours_json": null,
+        "source": "osm",
+        "osm_id": "node/648218681",
+        "basis": "listed",
+        "level": null
+      },
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          24.9558858,
+          60.1878241
+        ]
+      }
+    },
+    {
+      "type": "Feature",
+      "properties": {
         "id": "vltava",
         "name": "Vltava",
         "address": "Elielinaukio 2, 00100 Helsinki",
