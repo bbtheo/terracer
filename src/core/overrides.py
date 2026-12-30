@@ -21,7 +21,10 @@ on a square the seating is. This file records what local knowledge adds:
   rays start there instead of from the venue's own point or permit outline.
 - `terrace_outlines`: the whole terrace, as corners (`[lat, lon]`, in order)
   traced from an aerial photo. Rays start from a grid across it. An outline
-  beats a point, and both beat a permit outline.
+  beats a point, and both beat a permit outline. `under_trees: true` is for one
+  that reaches under tree crowns: the mesh has crowns as solid lumps, so the
+  ground there is taken from the open part of the outline (see
+  `ground_under_trees` in `compute_shadows.py`).
 
 `reason`, `note`, `source`, `checked` and `was` are for the reader, and so is
 `name` outside `names`; the code ignores them.
@@ -43,6 +46,7 @@ class Overrides(NamedTuple):
     hours: dict[str, str] = {}  # osm id -> opening hours in OSM syntax
     names: dict[str, str] = {}  # osm id -> the venue's name now
     addresses: dict[str, str] = {}  # osm id -> street address
+    under_trees: frozenset[str] = frozenset()  # ids of outlines that reach under tree crowns
 
 
 def load_overrides(path: pathlib.Path | str = DEFAULT_OVERRIDES_PATH) -> Overrides:
@@ -61,4 +65,5 @@ def load_overrides(path: pathlib.Path | str = DEFAULT_OVERRIDES_PATH) -> Overrid
         {entry["osm_id"]: entry["hours"] for entry in data.get("hours", [])},
         {entry["osm_id"]: entry["name"] for entry in data.get("names", [])},
         {entry["osm_id"]: entry["address"] for entry in data.get("addresses", [])},
+        frozenset(entry["id"] for entry in data.get("terrace_outlines", []) if entry.get("under_trees")),
     )

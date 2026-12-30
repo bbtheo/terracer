@@ -250,6 +250,20 @@ def test_points_with_no_open_spot_stay_put():
     assert not moved.any() and covered.all() and np.allclose(fixed, points)
 
 
+def test_ground_under_a_crown_is_street_level():
+    from src.preprocessing.compute_shadows import ground_under_trees
+
+    ground = trimesh.creation.box(bounds=[[-50, -50, -1], [50, 50, 0]])
+    crown = trimesh.creation.box(bounds=[[-10, -10, 0], [10, 10, 15]])  # solid to the street, as in the mesh
+    mesh = trimesh.util.concatenate([ground, crown])
+    points = [(0.0, 0.0), (12.0, 0.0)]
+    probed = sample_ground_heights(mesh, points, probe_radii=(0.0, 3.0))
+    assert np.allclose(probed, [15.0, 0.0])  # the first point finds the treetop
+    assert np.allclose(ground_under_trees(probed), [0.0, 0.0])
+    # A sloping terrace keeps its slope.
+    assert np.allclose(ground_under_trees(np.array([18.0, 19.0, 20.0])), [18.0, 19.0, 20.0])
+
+
 def test_facade_spot_is_in_front_of_the_wall_that_faces_the_street():
     from shapely.geometry import LineString
 

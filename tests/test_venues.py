@@ -597,7 +597,8 @@ def test_overrides_read_points_outlines_and_lists(tmp_path):
         "exclude": [{"osm_id": "node/1"}],
         "include": [{"osm_id": "way/2"}],
         "terrace_points": [{"id": "a", "lat": 60.1, "lon": 24.9}],
-        "terrace_outlines": [{"id": "b", "outline": [[60.1, 24.9], [60.1, 24.91], [60.11, 24.9]]}],
+        "terrace_outlines": [{"id": "b", "outline": [[60.1, 24.9], [60.1, 24.91], [60.11, 24.9]]},
+                             {"id": "c", "outline": [[60.1, 24.9], [60.1, 24.91], [60.11, 24.9]], "under_trees": True}],
         "hours": [{"osm_id": "node/3", "hours": "Mo-Su 12:00-23:00", "source": "https://example.org", "checked": "2026-12-11"}],
         "names": [{"osm_id": "node/4", "name": "New Place", "was": "Old Place"}],
         "addresses": [{"osm_id": "node/5", "address": "Malminkatu 22, 00100 Helsinki", "source": "https://example.org"}],
@@ -605,7 +606,9 @@ def test_overrides_read_points_outlines_and_lists(tmp_path):
     overrides = load_overrides(path)
     assert overrides.excluded_osm_ids == {"node/1"} and overrides.included_osm_ids == {"way/2"}
     assert overrides.terrace_points == {"a": (24.9, 60.1)}
-    assert overrides.terrace_outlines == {"b": [(24.9, 60.1), (24.91, 60.1), (24.9, 60.11)]}  # (lon, lat)
+    corners = [(24.9, 60.1), (24.91, 60.1), (24.9, 60.11)]  # (lon, lat)
+    assert overrides.terrace_outlines == {"b": corners, "c": corners}
+    assert overrides.under_trees == {"c"}
     assert overrides.hours == {"node/3": "Mo-Su 12:00-23:00"}
     assert overrides.names == {"node/4": "New Place"}
     assert overrides.addresses == {"node/5": "Malminkatu 22, 00100 Helsinki"}
