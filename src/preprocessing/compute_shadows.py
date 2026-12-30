@@ -202,6 +202,23 @@ def facade_spots(
     return spots
 
 
+CROWN_M = 2.5  # ground this far above the outline's lowest is a tree crown
+
+
+def ground_under_trees(ground: np.ndarray) -> np.ndarray:
+    """Street level for the points of an outline that reaches under tree crowns.
+
+    The mesh has a crown as a solid lump down to the street, so the ground probe
+    of a point well inside one finds the treetop, and a ray from there starts
+    above the leaves and reads as sunny. A terrace is close to level, so such a
+    point takes the lowest ground found in the outline, which needs a part in
+    the open.
+    """
+    ground = np.asarray(ground, dtype=float)
+    lowest = ground.min()
+    return np.where(ground > lowest + CROWN_M, lowest, ground)
+
+
 def add_newer_buildings(mesh, footprints: gpd.GeoDataFrame):
     """Add the buildings the mesh predates, as boxes standing on the street.
 
@@ -473,10 +490,14 @@ def main() -> int:
         samples = sample_polygon_points(polygon, spacing=1.4, max_points=20)
         if mesh_includes_terrain:
             ground = sample_ground_heights(caster, samples, probe_radii=(0.0, 3.0))
-            samples, moved, covered = uncover_points(caster, samples, ground)
-            uncovered_points += int(moved.sum())
-            if covered.any():
-                still_covered[terrace_id] = f"{int(covered.sum())}/{len(samples)}"
+            if terrace_id in overrides.under_trees:
+                # What covers these points is the trees, so they stay under them.
+                ground = ground_under_trees(ground)
+            else:
+                samples, moved, covered = uncover_points(caster, samples, ground)
+                uncovered_points += int(moved.sum())
+                if covered.any():
+                    still_covered[terrace_id] = f"{int(covered.sum())}/{len(samples)}"
         else:
             ground = np.zeros(len(samples))
         polygon_origins.append(

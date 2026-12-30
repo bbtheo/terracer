@@ -8054,6 +8054,29 @@
     {
       "type": "Feature",
       "properties": {
+        "id": "wanha_apteekki",
+        "name": "Wanha Apteekki",
+        "address": "Helsinginkatu 17, 00500 Helsinki",
+        "maps_url": "https://www.google.com/maps/search/?api=1&query=60.187232,24.9540681",
+        "amenity": "pub",
+        "hours_text": "Su-Th 15:00-02:00; Fr-Sa 15:00-04:30",
+        "hours_json": "{\"Mon\":[900,120],\"Tue\":[900,120],\"Wed\":[900,120],\"Thu\":[900,120],\"Fri\":[900,270],\"Sat\":[900,270],\"Sun\":[900,120]}",
+        "source": "osm",
+        "osm_id": "node/6784804538",
+        "basis": "listed",
+        "level": null
+      },
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          24.9540681,
+          60.187232
+        ]
+      }
+    },
+    {
+      "type": "Feature",
+      "properties": {
         "id": "wanha_kettu",
         "name": "Wanha kettu",
         "address": "Malminkatu 22, 00100 Helsinki",
