@@ -1683,6 +1683,29 @@
     {
       "type": "Feature",
       "properties": {
+        "id": "bar_palmu",
+        "name": "Bar Palmu",
+        "address": "Vaasankatu 4, 00500 Helsinki",
+        "maps_url": "https://www.google.com/maps/search/?api=1&query=60.188209,24.9588731",
+        "amenity": "pub",
+        "hours_text": "Mo-Su 09:00-02:00, Fr,Sa 09:00-04:00",
+        "hours_json": "{\"Mon\":[540,120],\"Tue\":[540,120],\"Wed\":[540,120],\"Thu\":[540,120],\"Fri\":[540,240],\"Sat\":[540,240],\"Sun\":[540,120]}",
+        "source": "osm",
+        "osm_id": "node/249344981",
+        "basis": "listed",
+        "level": null
+      },
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          24.9588731,
+          60.188209
+        ]
+      }
+    },
+    {
+      "type": "Feature",
+      "properties": {
         "id": "bar_petiit",
         "name": "Bar Petiit",
         "address": "Suvannontie 17, 00510 Helsinki",
