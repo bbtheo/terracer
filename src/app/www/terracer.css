@@ -1,4 +1,24 @@
+/* Nunito (nunito-OFL.txt), one variable file per range of letters as Google Fonts
+   cuts them: a few venues' names need the second and the third. app.py preloads the first. */
+@font-face {
+  font-family: 'Nunito'; font-style: normal; font-weight: 600 800; font-display: swap;
+  src: url(nunito-latin.woff2?v=32) format('woff2');
+  unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD;
+}
+@font-face {
+  font-family: 'Nunito'; font-style: normal; font-weight: 600 800; font-display: swap;
+  src: url(nunito-latin-ext.woff2?v=32) format('woff2');
+  unicode-range: U+0100-02BA, U+02BD-02C5, U+02C7-02CC, U+02CE-02D7, U+02DD-02FF, U+0304, U+0308, U+0329, U+1D00-1DBF, U+1E00-1E9F, U+1EF2-1EFF, U+2020, U+20A0-20AB, U+20AD-20C4, U+2113, U+2C60-2C7F, U+A720-A7FF;
+}
+@font-face {
+  font-family: 'Nunito'; font-style: normal; font-weight: 600 800; font-display: swap;
+  src: url(nunito-vietnamese.woff2?v=32) format('woff2');
+  unicode-range: U+0102-0103, U+0110-0111, U+0128-0129, U+0168-0169, U+01A0-01A1, U+01AF-01B0, U+0300-0301, U+0303-0304, U+0308-0309, U+0323, U+0329, U+1EA0-1EF9, U+20AB;
+}
+
 html, body { height: 100%; margin: 0; background: #15151a; overscroll-behavior: none; }
+/* Shiny greys the page out when its connection goes. All but the reports works without one. */
+#shiny-disconnected-overlay { display: none; }
 
 #app {
   position: fixed; top: 0; bottom: 0; left: 50%; transform: translateX(-50%);
@@ -213,7 +233,7 @@ html, body { height: 100%; margin: 0; background: #15151a; overscroll-behavior: 
 .glass-ask span { flex: none; font-size: 12.5px; font-weight: 800; color: var(--mut); }
 .glass-ask .chips { flex: 1; }
 .glass-ask .chips button { height: 32px; }
-.cell, .cell-form input {
+.prices .cell, .cell-form input {
   display: block; width: 100%; height: 38px; padding: 0 10px; border: 2px solid transparent; border-radius: 12px;
   background: none; color: var(--ink); font: inherit; font-size: 17px; font-weight: 800; font-variant-numeric: tabular-nums; text-align: right;
 }
@@ -225,6 +245,7 @@ html, body { height: 100%; margin: 0; background: #15151a; overscroll-behavior: 
 .cell-form input { border-color: var(--sun); outline: 0; user-select: text; -webkit-user-select: text; }
 .hint, .price-error { padding: 8px 0 12px; font-size: 12.5px; font-weight: 700; color: var(--mut); }
 .price-error { font-weight: 800; color: var(--sun); }
+.stuck { display: flex; justify-content: space-between; align-items: center; gap: 10px; }
 /* Adding a drink: a button that opens the drinks to pick, with a search for the rest */
 .prices button.add-drink {
   display: flex; align-items: center; justify-content: center; gap: 6px; width: 100%; height: 40px; margin-bottom: 12px;
@@ -380,6 +401,8 @@ html, body { height: 100%; margin: 0; background: #15151a; overscroll-behavior: 
 }
 .drink-names.open { display: block; }
 .drink-names hr { margin: 4px 10px; border: 0; border-top: 2px solid var(--slot); }
+/* The five are in the same menu only on a wide window, where the line goes under them instead of under the beers */
+.drink-names hr.five { display: none; }
 .drink-menu .drink-names button.by-name {
   display: flex; align-items: center; width: 100%; height: 31px; padding: 0 10px; border-radius: 10px;
   font-size: 14px; font-weight: 800; text-align: left;
@@ -440,6 +463,8 @@ html, body { height: 100%; margin: 0; background: #15151a; overscroll-behavior: 
 #app.wide .drink-menu .tick { display: block; width: 16px; height: 16px; color: var(--sun); }
 #app.wide .drink-menu button.drink-more { display: none; }
 #app.wide .drink-names { display: block; position: static; width: auto; max-height: none; overflow: visible; padding: 0; border-radius: 0; background: none; box-shadow: none; }
+#app.wide .drink-names hr { display: none; }
+#app.wide .drink-names hr.five { display: block; }
 #app.wide .drink-menu button.by-name { height: 32px; }
 #app.wide .credit { left: 432px; top: 8px; }
 #app.wide .board {

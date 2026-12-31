@@ -96,20 +96,28 @@
   // --- Calendar -------------------------------------------------------------
   const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
   const WEEKDAYS = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
-  const parts = Object.fromEntries(
-    new Intl.DateTimeFormat('en-GB', { timeZone: 'Europe/Helsinki', year: 'numeric', month: 'numeric', day: 'numeric', hour: 'numeric', minute: 'numeric', hourCycle: 'h23' })
-      .formatToParts(new Date()).map((p) => [p.type, p.value]),
-  );
-  const YEAR = +parts.year;
+  const helsinki = new Intl.DateTimeFormat('en-GB', { timeZone: 'Europe/Helsinki', year: 'numeric', month: 'numeric', day: 'numeric', hour: 'numeric', minute: 'numeric', hourCycle: 'h23' });
+  const clockNow = () => Object.fromEntries(helsinki.formatToParts(new Date()).map((p) => [p.type, +p.value]));
+  // A day is a number: 1 is 1 January of the year the page opened in. The count
+  // runs on past New Year both ways, so each day keeps its own year and weekday.
+  const YEAR = clockNow().year;
   const dateOf = (n) => new Date(YEAR, 0, n);
-  const doyOf = (d) => Math.round((Date.UTC(YEAR, d.getMonth(), d.getDate()) - Date.UTC(YEAR, 0, 0)) / 864e5);
+  const dayOf = (d) => Math.round((Date.UTC(d.getFullYear(), d.getMonth(), d.getDate()) - Date.UTC(YEAR, 0, 0)) / 864e5);
   const shortDate = (d) => `${d.getDate()} ${MONTHS[d.getMonth()]}`;
   const longDate = (d) => `${WEEKDAYS[d.getDay()]} ${shortDate(d)}`;
-  const wrapFloat = (n) => ((n - 1) % 365 + 365) % 365 + 1;
-  const wrapDay = (n) => Math.round(wrapFloat(n));
-  const dayDiff = (a, b) => { let q = a - b; if (q > 182.5) q -= 365; if (q < -182.5) q += 365; return q; };
-  const TODAY = Math.min(365, doyOf(new Date(YEAR, +parts.month - 1, +parts.day)));
-  const NOW_SLOT = clamp(Math.round((+parts.hour * 60 + +parts.minute - SLOTS[0]) / 30), 0, N - 1);
+  // Where a day falls in the year, 1 to 365, and how far apart two are in it,
+  // for what comes round every year: the seasons and the height of the sun.
+  const inYear = (n) => ((n - 1) % 365 + 365) % 365 + 1;
+  const yearDiff = (a, b) => { const q = ((a - b) % 365 + 365) % 365; return q > 182.5 ? q - 365 : q; };
+  const FAR_DAYS = 365; // how far from today the date goes
+  // Today and the half hour it is, kept up to date by followClock.
+  let today, nowSlot;
+  function readClock() {
+    const t = clockNow();
+    today = dayOf(new Date(t.year, t.month - 1, t.day));
+    nowSlot = clamp(Math.round((t.hour * 60 + t.minute - SLOTS[0]) / 30), 0, N - 1);
+  }
+  readClock();
 
   // The date slider is a lens around the last resting date: u is -1..1 of the
   // half-track, 46px is about a week and the far edge is half a year.
@@ -134,7 +142,7 @@
   const seasonOf = (n) => (n < 60 || n >= 335 ? 3 : n < 152 ? 0 : n < 244 ? 1 : 2);
   const seasonColour = (n) => {
     for (let k = 0; k < 4; k++) {
-      const q = dayDiff(n, SEASON_START[k]);
+      const q = yearDiff(n, SEASON_START[k]);
       if (Math.abs(q) <= 12) return toHex(mix(SEASON_COLOUR[(k + 3) % 4], SEASON_COLOUR[k], (q + 12) / 24));
     }
     return toHex(SEASON_COLOUR[seasonOf(n)]);
@@ -145,6 +153,18 @@
     '<path d="M2 10C2 5 5 2 10 2c0 5-3 8-8 8zM2 10l4-4"/>',
     '<path d="M6 1v10M1.7 3.5l8.6 5M1.7 8.5l8.6-5"/>',
   ].map((p) => `<svg width="12" height="12" viewBox="0 0 12 12" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round">${p}</svg>`);
+
+  // What a page that lost its server leaves for the one it reloads into (see
+  // keepPlace): read once, and only by a page that opens straight after it.
+  const RESUME_KEY = 'terracer-resume';
+  const RESUME_MS = 5 * 60e3; // a reload can be slow
+  const resumed = (() => {
+    try {
+      const kept = JSON.parse(sessionStorage.getItem(RESUME_KEY));
+      sessionStorage.removeItem(RESUME_KEY);
+      return kept && Math.abs(Date.now() - kept.at) < RESUME_MS ? kept : {};
+    } catch { return {}; } // storage off
+  })();
 
   // --- Page -----------------------------------------------------------------
   const app = document.getElementById('app');
@@ -202,7 +222,9 @@
   // --- Server ---------------------------------------------------------------
   // The page needs its server only for prices, the usage log and the latest
   // sunshine. Both ways wait until Shiny is up.
+  let lost = false; // the connection is gone, and only a reload brings it back (see "Losing the server")
   const toServer = (name, value) => {
+    if (lost) return;
     if (window.Shiny && window.Shiny.setInputValue) window.Shiny.setInputValue(name, value, { priority: 'event' });
     else setTimeout(() => toServer(name, value), 200);
   };
@@ -275,6 +297,7 @@
   const VIEW_KEY = 'terracer-view';
   const SNAP_PX = 70;
   const MINI_H = 50;
+  const FADE_PX = 118; // the last of the sheet's way down, over which the list gives way to the picked venue's card
   const FULL_TABLE_PAD = 82; // the full list keeps the pill 8 px under the round buttons, the gap between the two of them
 
   // Wide windows: the map edge to edge, the list as a floating card on the
@@ -285,7 +308,9 @@
   const CARD_ROOM = 352; // the price card's width plus its margins, keep in step with terracer.css
   let wide = null;
   let W = 0, H = 0, MID = 0, MAP_TOP = 0, maxZoom = 5;
-  let doy = TODAY, slot = NOW_SLOT, picking = false;
+  // The day and the half hour on view. Each follows the clock until the visitor picks another (`ownDay`, `ownTime`).
+  let doy = resumed.day ? dayOf(new Date(...resumed.day)) : today, slot = resumed.slot ?? nowSlot, picking = false;
+  let ownDay = !!resumed.day, ownTime = !!resumed.ownTime;
   let rest = doy, lensCentre = doy;
   let dateRow, weekday;
   const middayHour = new Intl.DateTimeFormat('en-GB', { timeZone: 'Europe/Helsinki', hour: 'numeric', hourCycle: 'h23' });
@@ -316,9 +341,8 @@
   const decodeSky = (digits) => [...digits].map((c) => parseInt(c, 11) / 10);
   const isoDate = (d) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
   const addDays = (d, n) => new Date(d.getFullYear(), d.getMonth(), d.getDate() + n);
-  const TODAY_ISO = isoDate(dateOf(TODAY));
-  const clock = new Intl.DateTimeFormat('en-GB', { timeZone: 'Europe/Helsinki', hour: 'numeric', minute: 'numeric', hourCycle: 'h23' });
-  const minutesNow = () => { const [h, m] = clock.format(new Date()).split(':'); return +h * 60 + +m; };
+  const todayIso = () => isoDate(dateOf(today));
+  const minutesNow = () => { const t = clockNow(); return t.hour * 60 + t.minute; };
 
   const MEASURED = new Map(Object.entries(DATA.sunshine).map(([day, digits]) => [day, decodeSky(digits)]));
   const skyCache = new Map();
@@ -342,10 +366,10 @@
   function skyRow(date) {
     const key = isoDate(date);
     if (skyCache.has(key)) return skyCache.get(key);
-    const measured = MEASURED.get(key), now = minutesNow(), offset = offsetOn(date);
+    const measured = MEASURED.get(key), now = minutesNow(), offset = offsetOn(date), current = todayIso();
     const row = SLOTS.map((minutes, j) => {
-      if (key < TODAY_ISO) return measured ? measured[j] : null;
-      if (key === TODAY_ISO && measured && minutes + 30 <= now) return measured[j];
+      if (key < current) return measured ? measured[j] : null;
+      if (key === current && measured && minutes + 30 <= now) return measured[j];
       return forecastSky(date, minutes, offset);
     });
     skyCache.set(key, row);
@@ -417,8 +441,13 @@
     if (!H) return;
     const wasFullMap = Math.abs(topTarget - MAP_TOP) < 1;
     MAP_TOP = wide ? H : H - 12 - cardHeight();
-    if (wasFullMap) topTarget = MAP_TOP;
+    if (wasFullMap) topTarget = MAP_TOP; else if (!wide && !touching()) topTarget = clearOfFade(topTarget);
   }
+  // Halfway through the fade the picked venue shows twice, in the list and in
+  // the card, so the sheet never rests there. It keeps the list, as far down as
+  // that goes, or where the map would be a sliver then, it goes to the nearer end.
+  const fadeTop = () => MAP_TOP - FADE_PX;
+  const clearOfFade = (v) => (v <= fadeTop() || v > MAP_TOP - 1 ? v : fadeTop() >= MIN_VIEW_PX ? fadeTop() : v < MAP_TOP / 2 ? 0 : MAP_TOP);
   const viewCentreY = () => (wide ? (H - TIMEBAR_ROOM) / 2 : top / 2 + 8);
   const viewCentreX = () => (wide ? (LIST_ROOM + W - CARD_ROOM) / 2 : W / 2); // between the list and the price card
   const visibleBottom = () => (top >= MAP_TOP - 100 ? H : top);
@@ -450,7 +479,7 @@
     if (wide) barWidths = measured;
     const width = measured[0] || W;
     const inner = measured[1] || width - 32;
-    const x = (wide ? 24 : 16) + (picking ? (1 + lensPos(dayDiff(doy, lensCentre))) / 2 : (slot + 0.5) / N) * inner;
+    const x = (wide ? 24 : 16) + (picking ? (1 + lensPos(doy - lensCentre)) / 2 : (slot + 0.5) / N) * inner;
     const slotWidth = inner / N;
     const pillTop = wide ? -18 : parseFloat(pill.style.top) || -18;
     pill.style.left = `${clamp(x, 50, width - 50)}px`;
@@ -465,7 +494,7 @@
   // Full-screen map turns the sheet into a floating card.
   function shapeSheet() {
     if (wide) { placeHandle(); return; }
-    const e = smooth(clamp((top - (MAP_TOP - 118)) / 118, 0, 1));
+    const e = smooth(clamp((top - fadeTop()) / FADE_PX, 0, 1));
     const nearTop = Math.min(top, 84) / 84;
     sheet.style.top = `${top}px`;
     sheet.style.left = sheet.style.right = `${10 * e}px`;
@@ -966,8 +995,8 @@
     dateButton.classList.toggle('done', picking);
     hrow.classList.toggle('picking', picking);
     todayButton.style.display = picking ? '' : 'none';
-    todayButton.disabled = doy === TODAY;
-    noForecastNote.hidden = picking || !forecast.size || isoDate(dateOf(doy)) <= TODAY_ISO || skyRow(dateOf(doy)).some((v) => v !== null);
+    todayButton.disabled = doy === today;
+    noForecastNote.hidden = picking || !forecast.size || doy <= today || skyRow(dateOf(doy)).some((v) => v !== null);
     placeHandle();
   }
 
@@ -988,7 +1017,7 @@
     const halfCss = track.clientWidth / 2;
     g.clearRect(0, 0, width, height);
     for (let p = 0; p < width; p++) {
-      const day = wrapFloat(lensCentre + lensDays((2 * (p + 0.5)) / width - 1));
+      const day = inYear(lensCentre + lensDays((2 * (p + 0.5)) / width - 1));
       const h = (14 + (peakAt(day) / 53.3) * 16) * dpr;
       g.fillStyle = seasonColour(day);
       g.fillRect(p, bandH - h, 1, h);
@@ -997,16 +1026,16 @@
     g.fillStyle = '#8A8296';
     for (let k = -16; k <= 16; k++) {
       const n = centre + k;
-      const isMonday = dateOf(wrapDay(n)).getDay() === 1;
+      const isMonday = dateOf(n).getDay() === 1;
       g.fillRect(((1 + lensPos(n - lensCentre)) / 2) * width - 0.6 * dpr, bandH + dpr, 1.2 * dpr, (isMonday ? 5 : 2.5) * dpr);
     }
 
-    const cuts = [-182, ...SEASON_START.map((c) => dayDiff(c, lensCentre)).filter((c) => c > -182 && c < 182).sort((a, b) => a - b), 182];
+    const cuts = [-182, ...SEASON_START.map((c) => yearDiff(c, lensCentre)).filter((c) => c > -182 && c < 182).sort((a, b) => a - b), 182];
     let seasons = '';
     for (let k = 0; k < cuts.length - 1; k++) {
       const a = lensPos(cuts[k]), b = lensPos(cuts[k + 1]);
       if ((b - a) * halfCss < 62) continue;
-      const q = seasonOf(wrapDay(lensCentre + (cuts[k] + cuts[k + 1]) / 2));
+      const q = seasonOf(inYear(Math.round(lensCentre + (cuts[k] + cuts[k + 1]) / 2)));
       seasons += `<span style="left:${((a + b) / 2 + 1) * 50}%">${SEASON_ICON[q]}${SEASON_NAME[q]}</span>`;
     }
     $('.seasons').innerHTML = seasons;
@@ -1019,8 +1048,10 @@
       placed.push([x, w]);
       marks += `<span style="left:${(x / (2 * halfCss)) * 100}%">${text}</span>`;
     };
-    [-7, 7].forEach((q) => put(q, shortDate(dateOf(wrapDay(centre + q))), 40));
-    MONTHS.map((m, k) => [dayDiff(doyOf(new Date(YEAR, k, 1)), lensCentre), m])
+    [-7, 7].forEach((q) => put(q, shortDate(dateOf(centre + q)), 40));
+    const mid = dateOf(centre);
+    [...Array(13).keys()].map((k) => new Date(mid.getFullYear(), mid.getMonth() + k - 6, 1))
+      .map((first) => [dayOf(first) - lensCentre, MONTHS[first.getMonth()]])
       .sort((a, b) => Math.abs(a[0]) - Math.abs(b[0]))
       .forEach(([days, m]) => put(days, m, 24));
     $('.marks').innerHTML = marks;
@@ -1041,8 +1072,8 @@
     applyColours();
 
     if (picking) {
-      const e = dayDiff(rest, lensCentre);
-      if (Math.abs(e) > 0.08) { lensCentre = wrapFloat(lensCentre + e * (still ? 1 : 0.2)); drawRibbon(); moving = true; }
+      const e = rest - lensCentre;
+      if (Math.abs(e) > 0.08) { lensCentre += e * (still ? 1 : 0.2); drawRibbon(); moving = true; }
       else if (lensCentre !== rest) { lensCentre = rest; drawRibbon(); }
     }
 
@@ -1120,24 +1151,49 @@
     next = clamp(next, 0, N - 1);
     if (next === slot) return;
     slot = next;
+    ownTime = slot !== nowSlot;
     renderLabels();
     renderList();
     requestFrame();
   }
   function setDay(next) {
-    next = wrapDay(next);
+    next = clamp(Math.round(next), today - FAR_DAYS, today + FAR_DAYS);
     if (next === doy) return;
     doy = next;
+    ownDay = doy !== today;
     syncDate();
     setOrder(rank(inView));
     renderLabels();
     renderList();
     requestFrame();
   }
+  // A page left open keeps up with the clock, all but what the visitor picked.
+  // A day picked keeps its time with it, until that day comes.
+  function followClock() {
+    if (document.hidden || touching()) return;
+    const day = today, half = nowSlot;
+    readClock();
+    if (today === day && nowSlot === half) return;
+    skyCache.clear();
+    if (today !== day) boardTally = null;
+    if (doy >= day && doy <= today) ownDay = false;
+    if (!ownDay) {
+      doy = today;
+      if (!ownTime) slot = nowSlot;
+      if (picking) rest = doy; // the lens slides over
+      syncDate();
+    }
+    setOrder(rank(inView));
+    renderLabels();
+    renderList();
+    if (!board.hidden) renderBoard();
+    if (priceBar && !changing() && !saving) renderPrices();
+    requestFrame();
+  }
   // Rows only re-sort on release, so they don't jump under a dragging finger.
   function settle() {
     requestFrame(); // the trees catch up with the sun once the drag is over
-    if (picking) { rest = doy; logAtRest('date', { date: isoDate(dateOf(doy)), ahead: dayDiff(doy, TODAY) }); return; }
+    if (picking) { rest = doy; logAtRest('date', { date: isoDate(dateOf(doy)), ahead: doy - today }); return; }
     logAtRest('time', { time: fmt(SLOTS[slot]) });
     setOrder(rank(inView));
     renderList();
@@ -1157,11 +1213,9 @@
     requestFrame();
   }
   function setPicking(on) {
-    const wasFullMap = Math.abs(topTarget - MAP_TOP) < 1;
     picking = on;
     rest = lensCentre = doy;
-    MAP_TOP = wide ? H : H - 12 - cardHeight();
-    if (wasFullMap) topTarget = MAP_TOP;
+    sizeCard();
     renderTrack();
     renderLabels();
     requestFrame();
@@ -1180,8 +1234,9 @@
     if (!isSnapped && Math.abs(top - raw) < 12) top = raw;
     requestFrame();
   }
+  const restSheet = () => { if (!wide) topTarget = clearOfFade(topTarget); };
   function cycleSize() {
-    const stops = [0, MID, MAP_TOP];
+    const stops = [0, clearOfFade(MID), MAP_TOP];
     const k = stops.findIndex((q) => q > topTarget + 1);
     topTarget = stops[k < 0 ? 0 : k];
     requestFrame();
@@ -1273,16 +1328,17 @@
     const g = sheetGesture;
     if (!g || e.pointerId !== g.id) return;
     sheetGesture = null;
+    restSheet();
     if (g.axis === 'x') settle();
     else if (g.axis === 'y' && g.scrolling && e.timeStamp - g.lastTime < 80) coast(g.velocity);
     else if (!g.axis && g.inTrack) { valueFromTrack(ratioIn(track, e, 0)); settle(); }
     requestFrame();
   });
-  sheet.addEventListener('pointercancel', () => { sheetGesture = null; requestFrame(); });
+  sheet.addEventListener('pointercancel', () => { sheetGesture = null; restSheet(); requestFrame(); });
 
   let pillGesture = null;
   pill.addEventListener('pointerdown', (e) => {
-    pillGesture = { x: e.clientX, y: e.clientY, top, slot, axis: null, snapped: top < 1 || top > MAP_TOP - 1, u0: picking ? lensPos(dayDiff(doy, lensCentre)) : 0 };
+    pillGesture = { x: e.clientX, y: e.clientY, top, slot, axis: null, snapped: top < 1 || top > MAP_TOP - 1, u0: picking ? lensPos(doy - lensCentre) : 0 };
     pill.setPointerCapture(e.pointerId);
   });
   pill.addEventListener('pointermove', (e) => {
@@ -1299,9 +1355,10 @@
   pill.addEventListener('pointerup', () => {
     if (pillGesture) { if (!pillGesture.axis) { if (!wide) cycleSize(); } else if (pillGesture.axis === 'x') settle(); }
     pillGesture = null;
+    restSheet();
     requestFrame();
   });
-  pill.addEventListener('pointercancel', () => { pillGesture = null; requestFrame(); });
+  pill.addEventListener('pointercancel', () => { pillGesture = null; restSheet(); requestFrame(); });
   pill.addEventListener('keydown', (e) => {
     if (e.key === 'ArrowLeft' || e.key === 'ArrowRight') {
       e.preventDefault();
@@ -1309,7 +1366,8 @@
     } else if (!wide && (e.key === 'ArrowUp' || e.key === 'ArrowDown')) {
       e.preventDefault();
       const d = e.key === 'ArrowUp' ? -40 : 40;
-      topTarget = snapTop(clampTop(topTarget < 1 && d > 0 ? SNAP_PX + d : topTarget > MAP_TOP - 1 && d < 0 ? MAP_TOP - SNAP_PX + d : topTarget + d));
+      const next = snapTop(clampTop(topTarget < 1 && d > 0 ? SNAP_PX + d : topTarget > MAP_TOP - 1 && d < 0 ? fadeTop() : topTarget + d));
+      topTarget = next > fadeTop() && d > 0 ? MAP_TOP : clearOfFade(next);
       requestFrame();
     }
   });
@@ -1318,12 +1376,23 @@
     if (picking) setDay(doy + step); else setSlot(slot + step);
     settle();
   }
-  // On a wide window the arrow keys move the time from anywhere on the page.
+  // Escape puts away what is on top, one thing at a time. A phone's price panel
+  // covers everything else; on a wide window the card is open all along, so it
+  // goes last, unless something is being typed on it.
+  function putAway() {
+    const card = !pricePanel.hidden;
+    if (!drinkMenu.hidden) openDrinks(false);
+    else if (card && (!wide || (changing() && pricePanel.contains(document.activeElement)))) leaveCard();
+    else if (!board.hidden) board.hidden = true;
+    else if (picking) setPicking(false);
+    else if (card) leaveCard();
+  }
+  const leaveCard = () => { if (changing()) cancelChanges(); else shutPrices(); };
+  // On a wide window the arrow keys move the time from anywhere on the page but a field.
   document.addEventListener('keydown', (e) => {
-    if (e.key === 'Escape' && !drinkMenu.hidden) { openDrinks(false); return; }
-    if (e.key === 'Escape' && !pricePanel.hidden) { if (changing()) cancelChanges(); else shutPrices(); return; }
+    if (e.key === 'Escape') { putAway(); return; }
     if (!wide || e.defaultPrevented || !board.hidden || changing() || e.altKey || e.ctrlKey || e.metaKey) return;
-    if (e.key !== 'ArrowLeft' && e.key !== 'ArrowRight') return;
+    if ((e.key !== 'ArrowLeft' && e.key !== 'ArrowRight') || e.target.closest('input')) return;
     e.preventDefault();
     stepValue(e.key === 'ArrowLeft' ? -1 : 1);
   });
@@ -1344,7 +1413,7 @@
   dateButton.addEventListener('click', () => setPicking(!picking));
   statsButton.addEventListener('click', openBoard);
   board.querySelector('.board-close').addEventListener('click', () => { board.hidden = true; });
-  todayButton.addEventListener('click', () => { setDay(TODAY); settle(); });
+  todayButton.addEventListener('click', () => { setDay(today); settle(); });
 
   list.addEventListener('click', (e) => {
     if (suppressRowTap) { suppressRowTap = false; return; }
@@ -1478,7 +1547,7 @@
 
   // Tallies end with the last day that has complete measurements.
   function tallyBoard() {
-    let end = addDays(dateOf(TODAY), -1);
+    let end = addDays(dateOf(today), -1);
     for (let guard = 0; !MEASURED.has(isoDate(end)) && guard < 400; guard++) end = addDays(end, -1);
     if (!MEASURED.has(isoDate(end))) return null;
     const jan1 = new Date(end.getFullYear(), 0, 1);
@@ -1623,10 +1692,20 @@
   const CLOSED_KEY = 'terracer-closed'; // venues this browser said have closed for good
   const OLD_PRICE_DAYS = 120;
   const REPLY_WAIT_MS = 10e3;
+  // Said beside a report that did not get through, with a button to reload the page: nothing else brings a lost connection back.
+  const LOST = 'Connection lost. Reload to try again', NO_ANSWER = 'No answer from the server, try again';
   let PRICES = {}, HAPPY_HOURS = {}, priceBar = null, cardShut = false;
   // What is being changed on the card: the price being typed (`cell`, an item's
   // key), what has been typed so far ({ key: text }), and a happy hour being set (`plan`).
   let cell = null, typed = {}, plan = null, saving = null, savingTimer = 0, priceError = null, asking = false;
+  // `savingAll`: what is being saved is everything typed on the card, so the
+  // answer clears it. `closing` is a venue being reported as closed, or not
+  // closed after all, until the server has answered.
+  let savingAll = true, closing = null, closingTimer = 0, closeError = null;
+  // Everything sent whose answer has not come, oldest first, also what the page
+  // has stopped waiting for (`REPLY_WAIT_MS`). The server answers in order, so
+  // an answer belongs to the first of them.
+  let unanswered = [], suggestions = [];
   // Adding a drink: whether the drinks to pick from are open, what is typed to
   // search them, the drinks added to the card, and the name this browser
   // suggested (folded), which the card thanks for. `cellHome` is the row a
@@ -1634,7 +1713,8 @@
   // A drink not on the list is suggested with what it costs here if the
   // visitor knows (`suggestText`), and the box folds away once it is sent.
   let adding = false, findText = '', added = [], suggested = null, cellHome = null;
-  let suggestText = '', suggestError = null, foldTimer = 0;
+  // `suggesting` is that name while the server has not answered.
+  let suggestText = '', suggestError = null, foldTimer = 0, suggesting = null, suggestTimer = 0;
   const SUGGEST_THANKS_MS = 1200; // how long the thanks shows before the box folds
   const SUGGEST_CENTS = [50, 15000]; // what a suggested drink may cost, as the server takes it
   // A card opens with the five drinks. "Show more" brings out the drinks added
@@ -1909,16 +1989,19 @@
     if (!q) return MORE_DRINKS.filter((d) => !rowKeys(d, cardTwo()).length);
     return ALL_DRINKS.filter((d) => d.words.some((w) => w.startsWith(q) || w.includes(` ${q}`)));
   }
+  const errorHtml = (text, look = 'price-error') => (text === LOST || text === NO_ANSWER
+    ? `<div class="${look} stuck"><span>${text}</span><button class="small" data-act="reload">Reload</button></div>`
+    : `<div class="${look}">${esc(text)}</div>`);
   function foundHtml() {
     const hits = foundDrinks();
     if (hits.length) return `<div class="drink-chips">${hits.map((d) => `<button data-find="${d.key}">${d.name}</button>`).join('')}</div>`;
     if (!findText.trim()) return '';
     if (suggested === fold(findText)) return '<div class="nomatch"><span>Thanks for the tip</span></div>';
-    const lead = suggestError ? `<div class="suggest-lead error">${esc(suggestError)}</div>`
+    const lead = suggestError ? errorHtml(suggestError, 'suggest-lead error')
       : '<div class="suggest-lead">Not on the list. Suggest it, and say what it costs here if you know.</div>';
     return `<div class="suggest">${lead}<div class="suggest-row"><span aria-hidden="true">Price here<br>(optional)</span>`
       + `<input inputmode="decimal" autocomplete="off" enterkeyhint="send" placeholder="0,00" aria-label="What it costs here in euros, if you know" value="${esc(suggestText).replace(/"/g, '&quot;')}">`
-      + '<button data-act="suggest">Suggest it</button></div></div>';
+      + `<button data-act="suggest"${suggesting ? ' disabled>Sending…' : '>Suggest it'}</button></div></div>`;
   }
   // Under the prices, a button opens the drinks to add. Tapping one adds its
   // row and opens its price, so the usual drinks take no typing at all.
@@ -1968,7 +2051,7 @@
     }
     const grid = (body, head) => `<div class="grid${two ? '' : ' one'}${head ? '' : ' more-drinks'}">${head && two ? '<div></div><div class="th">Normal</div><div class="th">Happy hour</div>' : ''}${body}</div>`;
     const seen = viewKeys(two).map((key) => [key, seenPrice(id, key)]).filter(([, entry]) => entry);
-    const under = priceError ? `<div class="price-error">${esc(priceError)}</div>`
+    const under = priceError ? errorHtml(priceError)
       : cell ? `<div class="hint">${priceName(cell)}: ${itemOf(cell).hint.replace(/^./, (c) => c.toLowerCase())}</div>`
       : `<div class="hint">${seen.length ? 'Tap a price to change it.' : 'Tap + to add a price.'}</div>`;
     // "Show more" brings out the drinks added by name under the five, the hint under them, then the way to add one.
@@ -1989,8 +2072,9 @@
       const mine = seen.every(([key, entry]) => entry !== (PRICES[id] || {})[key] || backed[`${id}|${key}`] === entry[0])
         && (!hours || hours !== HAPPY_HOURS[id] || backed[`${id}|hh`] === hoursKey(hours));
       if (times.length) foot = `<div class="check"><span>Last checked ${ago(priceAge(Math.max(...times)))}</span><button class="main" data-act="still"${mine || saving ? ' disabled' : ''}>${saving ? 'Saving…' : mine ? 'Saved' : 'Still right'}</button></div>`;
-      foot += saidClosed.includes(id) ? `<div class="gone"><span>You said ${esc(b.n)} has closed for good</span><button class="small" data-act="reopen">Undo</button></div>`
-        : asking ? `<div class="gone ask"><span>Has ${esc(b.n)} closed for good?</span><div><button class="main" data-act="closed">Yes, it is gone</button><button data-act="keep">Cancel</button></div></div>`
+      const wrong = closeError ? errorHtml(closeError) : '', waits = closing && closing.venue === id, off = waits ? ' disabled' : '';
+      foot += saidClosed.includes(id) ? `<div class="gone"><span>You said ${esc(b.n)} has closed for good</span><button class="small" data-act="reopen"${off}>Undo</button></div>${wrong}`
+        : asking ? `<div class="gone ask"><span>Has ${esc(b.n)} closed for good?</span>${wrong}<div><button class="main" data-act="closed"${off}>${waits ? 'Sending…' : 'Yes, it is gone'}</button><button data-act="keep"${off}>Cancel</button></div></div>`
         : `<div class="gone"><span>Has ${esc(b.n)} closed for good?</span><button class="small" data-act="ask">Report</button></div>`;
     }
     priceFoot.innerHTML = foot;
@@ -2036,7 +2120,13 @@
     added = [];
     adding = false;
     asking = false;
+    closeError = null;
     if (show) { renderPrices(); syncCard(); }
+  }
+  // A price as typed, in cents: 7, 7,5, 7.50 or 7,- with or without a euro sign. Anything else is not a number.
+  function readCents(text) {
+    const m = /^(?:€\s*)?(\d+)(?:[.,](\d{0,2}|-))?\s*(?:€|e|eur|euros?|euroa)?$/i.exec(text.trim());
+    return m ? +m[1] * 100 + +(m[2] || '').replace('-', '').padEnd(2, '0') : NaN;
   }
   const focusCell = () => { const input = priceList.querySelector('.cell-form input'); if (input) { input.focus(); input.select(); } };
   // Leaving a price as it was, or empty, changes nothing. A drink added by
@@ -2090,15 +2180,17 @@
     openCell(keys.includes(d.key) ? d.key : keys[0]);
   }
   // A drink that is not on the list goes to the server by name, with what it
-  // costs here if that was typed. Only a thank-you shows, and then the box
-  // folds back into its button.
+  // costs here if that was typed. Once it is there only a thank-you shows, and
+  // then the box folds back into its button.
+  const renderFound = () => { const found = priceList.querySelector('.found-list'); if (found) found.innerHTML = foundHtml(); };
   function suggestDrink() {
+    if (suggesting) return;
     const name = Array.from(findText.replace(/\s+/g, ' ').trim()).slice(0, 60).join(''); // 60 characters, as the server counts them
     if (!name) return;
     const text = suggestText.trim(), found = priceList.querySelector('.found-list');
     let cents = null;
     if (text) {
-      cents = Math.round(parseFloat(text.replace(',', '.').replace(/[^\d.]/g, '')) * 100);
+      cents = readCents(text);
       if (!(cents >= SUGGEST_CENTS[0] && cents <= SUGGEST_CENTS[1])) {
         suggestError = `Enter a price between ${euros(SUGGEST_CENTS[0])} and ${SUGGEST_CENTS[1] / 100} euros`;
         found.innerHTML = foundHtml();
@@ -2108,14 +2200,32 @@
         return;
       }
     }
-    toServer('terracer_suggest', cents === null ? { venue: priceBar.id, name } : { venue: priceBar.id, name, cents });
     if (priceList.contains(document.activeElement)) document.activeElement.blur(); // a phone's keyboard goes down
-    suggested = fold(findText);
-    suggestText = '';
-    suggestError = null;
-    found.innerHTML = foundHtml();
-    clearTimeout(foldTimer);
-    foldTimer = setTimeout(foldPicker, SUGGEST_THANKS_MS);
+    suggestError = lost ? LOST : null;
+    if (!lost) {
+      suggesting = { venue: priceBar.id, name: fold(findText) };
+      suggestTimer = setTimeout(() => suggestAnswered(NO_ANSWER), REPLY_WAIT_MS);
+      suggestions.push(suggesting);
+      toServer('terracer_suggest', cents === null ? { venue: priceBar.id, name } : { venue: priceBar.id, name, cents });
+    }
+    renderFound();
+  }
+  // Nothing shows of it if the card has gone on to something else meanwhile.
+  function suggestAnswered(error, sent = suggesting) {
+    if (!sent) return;
+    if (sent === suggesting) {
+      clearTimeout(suggestTimer);
+      suggesting = null;
+    }
+    if (!adding || !priceBar || priceBar.id !== sent.venue || fold(findText) !== sent.name) { renderFound(); return; }
+    suggestError = error;
+    if (!error) {
+      suggested = sent.name;
+      suggestText = '';
+      clearTimeout(foldTimer);
+      foldTimer = setTimeout(foldPicker, SUGGEST_THANKS_MS);
+    }
+    renderFound();
   }
   // The box shrinks to the size of the "Add a drink" button as it fades, and
   // the button takes its place. Nothing folds once the visitor has moved on.
@@ -2136,26 +2246,46 @@
     picker.animate([{ height: `${picker.offsetHeight}px`, opacity: 1 }, { height: `${ADD_DRINK_H()}px`, opacity: 0 }],
       { duration: 280, easing: 'cubic-bezier(.4, 0, .2, 1)', fill: 'forwards' }).finished.then(done, () => {});
   }
-  function send(message) {
+  function send(message, all = true) {
     saving = message;
+    savingAll = all;
     priceError = null;
     clearTimeout(savingTimer);
-    savingTimer = setTimeout(() => {
-      if (saving !== message) return;
-      saving = null;
-      priceError = 'No answer from the server, try again';
-      if (priceBar) renderPrices();
-    }, REPLY_WAIT_MS);
+    if (lost) { saveFailed(LOST); return; }
+    savingTimer = setTimeout(() => saveFailed(NO_ANSWER), REPLY_WAIT_MS);
+    unanswered.push(message);
     toServer('terracer_report', message);
     renderPrices();
+  }
+  // No answer: what was typed stays on the card, with the reason under it.
+  function saveFailed(error) {
+    clearTimeout(savingTimer);
+    saving = null;
+    priceError = error;
+    if (!priceBar) return;
+    renderPrices();
+    priceList.querySelector('.price-error').scrollIntoView({ block: 'nearest' });
+  }
+  // An answer after the page had stopped waiting for it. What was sent is done
+  // with, but anything typed since stays as it is.
+  function settleLate(sent, errors) {
+    const failed = Object.keys(errors), saved = (key) => !(key in errors) && !errors.all;
+    for (const [key, cents] of Object.entries(sent.prices)) {
+      if (key in typed && key !== cell && saved(key) && readCents(typed[key]) === cents) delete typed[key];
+    }
+    if (sent.happy && saved('happy')) {
+      if (plan && hoursKey([plan.days, plan.start, plan.end]) === hoursKey(sent.happy)) plan = null;
+      if (!plan && sent.happy[0] === 0) dropHappyTyped();
+    }
+    if (priceError === NO_ANSWER) priceError = failed.length ? errors[failed[0]] : null;
   }
   // Sends every price typed, and the happy hour being set, in one go.
   function saveChanges() {
     closeCell();
     const id = priceBar.id, prices = {};
     for (const [key, text] of Object.entries(typed)) {
-      const value = parseFloat(text.replace(',', '.').replace(/[^\d.]/g, ''));
-      if (!Number.isFinite(value) || value <= 0) {
+      const cents = readCents(text), entry = seenPrice(id, key);
+      if (!(cents > 0)) {
         cell = key;
         priceError = 'Enter a price like 7,50';
         renderPrices();
@@ -2163,7 +2293,6 @@
         return;
       }
       // What already shows here needs no sending: that includes a change this browser made before.
-      const cents = Math.round(value * 100), entry = seenPrice(id, key);
       if (!entry || entry[0] !== cents) prices[key] = cents;
     }
     const now = seenHappy(id);
@@ -2172,12 +2301,16 @@
     send(happy ? { venue: id, prices, happy } : { venue: id, prices });
   }
   // Saying the venue has no happy hour is a report of its own, sent at once.
+  // Prices typed before it stay on the card to be saved, all but happy hour ones.
   function sayNoHappyHour() {
     const now = seenHappy(priceBar.id);
-    cancelChanges(false);
-    if (now && now[0] === 0) { renderPrices(); return; }
-    send({ venue: priceBar.id, prices: {}, happy: [0, 0, 0] });
+    closeCell();
+    plan = priceError = null;
+    asking = false;
+    if (now && now[0] === 0) { dropHappyTyped(); renderPrices(); return; }
+    send({ venue: priceBar.id, prices: {}, happy: [0, 0, 0] }, false);
   }
+  const dropHappyTyped = () => { for (const key of Object.keys(typed)) if (key.endsWith(HAPPY)) delete typed[key]; };
   // Vouches for what everyone sees on the card, as far as it is on view. This
   // browser's own waiting changes are not part of that.
   function vouchForAll() {
@@ -2189,13 +2322,27 @@
     send(hours && shown === hours ? { venue: id, prices, happy: hours.slice(0, 3), vouch: true } : { venue: id, prices, vouch: true });
   }
   function sayClosed(closed) {
-    const id = priceBar.id;
-    saidClosed = saidClosed.filter((venue) => venue !== id);
-    if (closed) saidClosed.push(id);
-    asking = false;
-    keep();
-    toServer('terracer_closed', { venue: id, closed });
+    if (closing) return;
+    closeError = lost ? LOST : null;
+    if (!lost) {
+      closing = { venue: priceBar.id, closed };
+      closingTimer = setTimeout(() => closeAnswered(closing.venue, NO_ANSWER), REPLY_WAIT_MS);
+      toServer('terracer_closed', closing);
+    }
     renderPrices();
+  }
+  // The card says a venue is gone only once the server has it.
+  function closeAnswered(venue, error, closed) {
+    if (closing && closing.venue === venue) { clearTimeout(closingTimer); closing = null; }
+    if (!error) {
+      saidClosed = saidClosed.filter((id) => id !== venue);
+      if (closed) saidClosed.push(venue);
+      keep();
+    }
+    if (!priceBar || priceBar.id !== venue) return;
+    closeError = error;
+    if (!error) asking = false;
+    if (cell === null) renderPrices();
   }
 
   pricePanel.querySelector('.board-close').addEventListener('click', shutPrices);
@@ -2207,6 +2354,7 @@
     if (d.glass) { pickGlass(d.glass); return; }
     if (d.find) { addDrink(d.find); return; }
     if (d.act === 'suggest') { suggestDrink(); return; }
+    if (d.act === 'reload') { reloadFrom(button); return; }
     if (d.act === 'show-all') { closeCell(); showAll = !showAll; adding = false; renderPrices(); return; }
     if (d.act === 'add' || d.act === 'close-add') {
       closeCell();
@@ -2235,7 +2383,7 @@
     else if (d.act === 'save') { saveChanges(); return; }
     else if (d.act === 'cancel') { cancelChanges(); return; }
     else if (d.act === 'still') { vouchForAll(); return; }
-    else if (d.act === 'ask') asking = true;
+    else if (d.act === 'ask') { asking = true; closeError = null; }
     else if (d.act === 'keep') asking = false;
     else if (d.act === 'closed' || d.act === 'reopen') { sayClosed(d.act === 'closed'); return; }
     else return;
@@ -2245,6 +2393,7 @@
   priceList.addEventListener('input', (e) => {
     if (e.target.closest('.find')) {
       findText = e.target.value;
+      suggestError = null;
       const found = priceList.querySelector('.found-list');
       found.innerHTML = foundHtml();
       found.scrollIntoView({ block: 'nearest' }); // what turns up can be below the card's fold
@@ -2299,12 +2448,15 @@
     PRICES = all.prices || {};
     HAPPY_HOURS = all.happy || {};
     pricesChanged();
-    if (priceBar && !changing() && !saving) renderPrices();
+    // Prices typed before a reload are on the card already; only one being typed must not lose its field.
+    if (priceBar && cell === null && !saving && !knobGesture) renderPrices();
   });
+  fromServer('terracer-closed', ({ venue, closed, error = null }) => closeAnswered(venue, error, closed));
+  fromServer('terracer-suggest', ({ error = null }) => suggestAnswered(error, suggestions.shift()));
   // The answer to what a card sent: what shows after it, which changes wait for
   // a second visitor (`waiting`, `happy_waiting`), and what was not saved and why (`errors`).
   fromServer('terracer-report', ({ venue, prices = {}, waiting = {}, errors = {}, happy, happy_waiting: happyWaits }) => {
-    const sent = saving && saving.venue === venue ? saving : null, now = Math.floor(Date.now() / 1000);
+    const sent = unanswered.length && unanswered[0].venue === venue ? unanswered.shift() : null, now = Math.floor(Date.now() / 1000);
     const known = PRICES[venue] = PRICES[venue] || {};
     for (const [key, entry] of Object.entries(prices)) {
       if (entry) known[key] = entry;
@@ -2322,16 +2474,22 @@
       }
     }
     keep();
-    if (sent) {
+    const failed = Object.keys(errors);
+    if (sent && sent !== saving) {
+      if (priceBar && priceBar.id === venue) settleLate(sent, errors);
+    } else if (sent) {
       clearTimeout(savingTimer);
       saving = null;
-      const failed = Object.keys(errors);
       if (failed.length) {
         // What was saved is done with. What was not stays as typed, the first of it open.
         priceError = errors[failed[0]];
-        for (const key of Object.keys(typed)) if (!(key in errors) && !errors.all) delete typed[key];
-        if (!errors.happy && !errors.all) plan = null;
-        cell = failed.find((key) => key in typed) ?? null;
+        if (savingAll) {
+          for (const key of Object.keys(typed)) if (!(key in errors) && !errors.all) delete typed[key];
+          if (!errors.happy && !errors.all) plan = null;
+          cell = failed.find((key) => key in typed) ?? null;
+        }
+      } else if (!savingAll) {
+        dropHappyTyped();
       } else {
         cell = plan = null;
         typed = {};
@@ -2361,7 +2519,7 @@
     const choice = (d) => `<button class="${d.key === drink ? 'on' : ''}${d.icon ? '' : ' by-name'}" data-drink="${d.key}" aria-label="${d.name}" aria-pressed="${d.key === drink}">${d.icon ? drinkIcon(d) : ''}<span>${d.name}</span>${d.key === drink ? TICK : ''}</button>`;
     drinkMenu.innerHTML = '<div class="drink-title">Price to show</div>' + ITEMS.map(choice).join('')
       + `<button class="drink-more${named ? ' on' : ''}" data-act="names" aria-label="More drinks" aria-expanded="${namesOpen}">${DOTS}</button>`
-      + `<div class="drink-names${namesOpen ? ' open' : ''}">${MORE_DRINKS.slice(0, BEERS).map(choice).join('')}<hr>${MORE_DRINKS.slice(BEERS).map(choice).join('')}</div>`;
+      + `<div class="drink-names${namesOpen ? ' open' : ''}"><hr class="five">${MORE_DRINKS.slice(0, BEERS).map(choice).join('')}<hr>${MORE_DRINKS.slice(BEERS).map(choice).join('')}</div>`;
   }
   function openDrinks(open) {
     drinkMenu.hidden = !open;
@@ -2475,7 +2633,7 @@
   // A page that was allowed before shows the position straight away, without asking again.
   if (navigator.geolocation && navigator.permissions) {
     navigator.permissions.query({ name: 'geolocation' }).then((status) => {
-      if (status.state === 'granted' && !wide) { panToNext = true; startWatching(); }
+      if (status.state === 'granted' && !wide) { panToNext = !resumed.at; startWatching(); } // a page that reloaded itself stays where it was
     }).catch(() => { /* no Permissions API for geolocation (older Safari) */ });
   }
   document.addEventListener('visibilitychange', () => {
@@ -2500,6 +2658,79 @@
     ctx.lineWidth = 3;
     ctx.strokeStyle = '#FFFFFF';
     ctx.stroke();
+  }
+
+  // --- Losing the server ----------------------------------------------------
+  // Every deploy ends the connection, and so does a phone that sleeps. The map,
+  // the list and the strips need none, so the page says nothing about it (see
+  // terracer.css) until a report cannot be sent. Shiny does not connect again,
+  // so the page reloads: from the button beside such a report, or by itself
+  // when the visitor comes back to the tab and has not touched it yet. What was
+  // picked and typed comes along.
+  const COMING_BACK_MS = [0, 1500, 3000, 6000, 10e3, 20e3]; // a phone that wakes, or a server that restarts, takes a moment
+  const REACH_MS = 5000;
+  let untouched = false, comingBack = false;
+  // Reloading without a connection would swap a working page for the browser's error page.
+  async function reachable() {
+    const stop = new AbortController(), timer = setTimeout(() => stop.abort(), REACH_MS);
+    try { return (await fetch(location.pathname, { method: 'HEAD', cache: 'no-store', signal: stop.signal })).ok; } catch { return false; } finally { clearTimeout(timer); }
+  }
+  async function comeBack() {
+    if (!lost || comingBack) return;
+    comingBack = true;
+    for (const wait of COMING_BACK_MS) {
+      await new Promise((done) => { setTimeout(done, wait); });
+      if (!untouched || document.hidden) break;
+      if (await reachable() && untouched && !document.hidden) { reload(); return; }
+    }
+    comingBack = false;
+  }
+  async function reloadFrom(button) {
+    button.disabled = true;
+    if (await reachable()) { reload(); return; }
+    button.disabled = false;
+    button.previousElementSibling.textContent = 'Still no connection';
+  }
+  function reload() {
+    keepPlace();
+    location.reload();
+  }
+  function keepPlace() {
+    saveView();
+    if (priceBar) closeCell();
+    const day = dateOf(doy);
+    const card = priceBar && { venue: priceBar.id, typed, plan, added, showAll, adding, findText, suggestText, asking };
+    try {
+      sessionStorage.setItem(RESUME_KEY, JSON.stringify({
+        at: Date.now(), day: ownDay ? [day.getFullYear(), day.getMonth(), day.getDate()] : null, slot: ownDay || ownTime ? slot : null, ownTime,
+        venue: selected && selected.id, sheet: wide ? null : topTarget < 1 ? 'list' : topTarget > MAP_TOP - 1 ? 'map' : topTarget / H, cardShut, card,
+        board: board.hidden ? null : boardRange,
+      }));
+    } catch { /* storage off */ }
+  }
+  // The card as it was left, for the drinks this version of the page still knows.
+  function reopenCard(kept) {
+    const b = BARS.find((bar) => bar.id === kept.venue);
+    if (!b) return;
+    openPrices(b, true, kept.showAll);
+    ({ plan, adding, findText, suggestText, asking } = kept);
+    typed = Object.fromEntries(Object.entries(kept.typed).filter(([key]) => baseKey(key) in PRICE_ITEMS));
+    added = kept.added.filter((key) => key in PRICE_ITEMS);
+    renderPrices();
+  }
+  for (const press of ['pointerdown', 'keydown', 'wheel']) document.addEventListener(press, () => { untouched = false; }, { capture: true, passive: true });
+  document.addEventListener('visibilitychange', () => { untouched = !document.hidden; comeBack(); });
+  window.addEventListener('pageshow', (e) => { if (e.persisted) { untouched = true; comeBack(); } }); // back from the browser's cache
+  if (window.jQuery) {
+    window.jQuery(document).on('shiny:disconnected', () => {
+      lost = true;
+      unanswered = [];
+      suggestions = [];
+      if (saving) saveFailed(LOST);
+      if (closing) closeAnswered(closing.venue, LOST);
+      if (suggesting) suggestAnswered(LOST);
+      comeBack();
+    });
   }
 
   // --- Layout ---------------------------------------------------------------
@@ -2530,7 +2761,8 @@
     H = app.clientHeight;
     MID = Math.round(H * 0.49);
     MAP_TOP = wide ? H : H - 12 - cardHeight();
-    topTarget = wide ? H : wasFullMap ? MAP_TOP : wasFullTable ? 0 : ratio === null ? MID : clampTop(Math.round(ratio * H));
+    const split = ratio === null ? (resumed.sheet === 'map' ? MAP_TOP : resumed.sheet > 0 ? resumed.sheet * H : MID) : ratio * H;
+    topTarget = wide ? H : wasFullMap ? MAP_TOP : wasFullTable ? 0 : clearOfFade(clampTop(Math.round(split)));
     top = topTarget;
     // Zoomed fully out, the whole map fits above the sheet at its middle stop.
     maxZoom = Math.max(5, (X1 - X0) / (W - clearLeft()), (Y1 - Y0) / MID) * 1.05;
@@ -2556,10 +2788,15 @@
   layout();
   inView = barsInView();
   setOrder(rank(inView));
-  selected = order[0] ?? null;
+  selected = order.find((b) => b.id === resumed.venue) ?? order[0] ?? null;
+  cardShut = !!resumed.cardShut;
+  if (!wide && resumed.sheet === 'list') { topTarget = top = 0; shapeSheet(); }
   settledView = lastView = viewKey();
   renderLabels();
   renderList();
+  if (resumed.venue) { reveal = selected; revealPending(); }
+  if (RANGES.includes(resumed.board)) { boardRange = resumed.board; board.hidden = false; renderBoard(); }
+  if (resumed.card) try { reopenCard(resumed.card); } catch { closePrices(); } // a note another version of the page wrote
   drawMap();
   new ResizeObserver(() => { if (app.clientWidth !== W || app.clientHeight !== H) layout(); }).observe(app);
   WIDE.addEventListener('change', () => { openDrinks(false); layout(); viewSettled(); if (priceBar) { if (wide) renderPrices(); else closePrices(); } markCard(); renderList(); });
@@ -2575,8 +2812,9 @@
   // Where the visitor came from, as a site name only.
   let cameFrom = '';
   try { cameFrom = new URL(document.referrer).hostname; } catch { /* opened directly */ }
-  log('open', { wide, lang: navigator.language || '', from: cameFrom === location.hostname ? '' : cameFrom });
+  log('open', { wide, lang: navigator.language || '', from: cameFrom === location.hostname ? '' : cameFrom, ...(resumed.at && { again: true }) });
   refreshForecast();
   setInterval(refreshForecast, 10 * 60e3);
-  document.addEventListener('visibilitychange', () => { if (!document.hidden) refreshForecast(); });
+  setInterval(followClock, 20e3);
+  document.addEventListener('visibilitychange', () => { if (!document.hidden) { followClock(); refreshForecast(); } });
 })();
